@@ -3,96 +3,88 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#071a3a" />
-    <title>Echo Runner — Movement Training</title>
-    <link rel="stylesheet" href="stail.css" />
-    <script src="main.js" defer></script>
+    <meta name="theme-color" content="#07142e" />
+    <meta
+      name="description"
+      content="Jump, dodge, and see how far you can run in Echo Runner."
+    />
+    <title>Echo Runner</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="script.js" defer></script>
   </head>
   <body>
-    <main class="app">
+    <main class="game-shell">
       <header class="topbar">
         <a class="brand" href="#" aria-label="Echo Runner home">
           <span class="brand-mark" aria-hidden="true">E</span>
-          <span>ECHO<span class="brand-light">RUNNER</span></span>
+          <span>ECHO <span class="brand-light">RUNNER</span></span>
         </a>
-        <span class="training-tag"><span class="live-dot"></span> TRAINING MODE</span>
-      </header>
-
-      <section class="training" aria-labelledby="page-title">
-        <div class="intro">
-          <p class="eyebrow">MOVEMENT LAB <span> / 01</span></p>
-          <h1 id="page-title">Watch it.<br /><span>Echo it.</span></h1>
-          <p class="intro-copy">Learn a short movement pattern, then repeat it using your keyboard.</p>
-          <div class="key-hint" aria-label="Use left and right arrow keys or A and D">
-            <span class="keycap">←</span>
-            <span class="keycap">A</span>
-            <span class="hint-label">MOVE LEFT</span>
-            <span class="hint-divider"></span>
-            <span class="keycap">→</span>
-            <span class="keycap">D</span>
-            <span class="hint-label">MOVE RIGHT</span>
+        <div class="scoreboard" aria-label="Game score">
+          <div class="score-item">
+            <span class="score-label">SCORE</span>
+            <span class="score-value" id="score">00000</span>
+          </div>
+          <div class="score-divider" aria-hidden="true"></div>
+          <div class="score-item">
+            <span class="score-label">BEST</span>
+            <span class="score-value score-best" id="best-score">00000</span>
           </div>
         </div>
+      </header>
 
-        <div class="training-card">
-          <div class="card-header">
-            <div>
-              <p class="section-label">YOUR SEQUENCE</p>
-              <p class="sequence-caption" id="sequence-caption">Memorize these two moves</p>
-            </div>
-            <span class="step-count">02 <span>MOVES</span></span>
-          </div>
+      <section class="game-content" aria-labelledby="game-title">
+        <div class="intro">
+          <p class="eyebrow"><span class="live-dot"></span> ENDLESS RUNNER</p>
+          <h1 id="game-title">Run the <span>echo.</span></h1>
+          <p class="intro-copy">
+            Leap over the glitches. Keep moving and see how far your echo can go.
+          </p>
+        </div>
 
-          <div class="sequence" aria-label="Movement sequence">
-            <div class="sequence-step" id="step-0">
-              <span class="step-number">01</span>
-              <span class="direction-icon" aria-hidden="true">←</span>
-              <span class="direction-word">LEFT</span>
-            </div>
-            <span class="sequence-connector" aria-hidden="true"></span>
-            <div class="sequence-step" id="step-1">
-              <span class="step-number">02</span>
-              <span class="direction-icon" aria-hidden="true">→</span>
-              <span class="direction-word">RIGHT</span>
-            </div>
-          </div>
+        <div class="game-card">
+          <div class="canvas-wrap" id="canvas-wrap">
+            <canvas
+              id="game-canvas"
+              aria-label="Echo Runner game. Jump over obstacles to keep running."
+              role="img"
+            ></canvas>
 
-          <div class="arena" id="arena" aria-label="Player movement area">
-            <div class="arena-grid" aria-hidden="true"></div>
-            <div class="arena-label arena-label-left">LEFT</div>
-            <div class="arena-label arena-label-right">RIGHT</div>
-            <div class="player" id="player" aria-label="Player">
-              <div class="player-shadow"></div>
-              <div class="player-body">
-                <span class="player-face"></span>
-                <span class="player-visor"></span>
-                <span class="player-arm player-arm-left"></span>
-                <span class="player-arm player-arm-right"></span>
-                <span class="player-leg player-leg-left"></span>
-                <span class="player-leg player-leg-right"></span>
+            <div class="game-overlay" id="game-overlay" aria-live="polite">
+              <div class="overlay-content">
+                <span class="overlay-kicker" id="overlay-kicker">SYSTEM ONLINE</span>
+                <h2 id="overlay-title">Ready to run?</h2>
+                <p id="overlay-copy">Jump over the glitches and beat your best.</p>
+                <button class="primary-button" id="start-button" type="button" hidden>
+                  <span id="button-label">START RUN</span>
+                  <span aria-hidden="true">↗</span>
+                </button>
+                <span class="loading-indicator" id="loading-indicator">
+                  <span class="loading-spinner" aria-hidden="true"></span>
+                  WAKING UP THE RUNNER
+                </span>
               </div>
             </div>
-            <div class="countdown" id="countdown" aria-live="assertive" hidden></div>
-            <div class="arena-message" id="arena-message">Ready when you are</div>
-          </div>
 
-          <div class="card-footer">
-            <div class="status" id="status" aria-live="polite">
-              <span class="status-dot"></span>
-              <span id="status-text">Start when you're ready</span>
-            </div>
-            <button class="start-button" id="start-button" type="button">
-              <span id="button-label">START TRAINING</span>
-              <span class="button-arrow" aria-hidden="true">↗</span>
+            <button class="jump-button" id="jump-button" type="button" aria-label="Jump">
+              JUMP <span aria-hidden="true">↑</span>
             </button>
           </div>
-          <p class="keyboard-note">PRESS <kbd>ENTER</kbd> TO START <span>·</span> USE <kbd>←</kbd> <kbd>→</kbd> OR <kbd>A</kbd> <kbd>D</kbd></p>
+
+          <div class="game-footer">
+            <p class="control-hint">
+              <span class="keycap">SPACE</span>
+              <span class="keycap keycap-arrow">↑</span>
+              <span>OR</span>
+              <span class="control-copy">TAP TO JUMP</span>
+            </p>
+            <span class="game-status" id="game-status">LOADING GAME</span>
+          </div>
         </div>
       </section>
 
       <footer class="footer">
-        <span>ONE STEP AT A TIME.</span>
-        <span class="footer-right">ECHO RUNNER <span>©</span> 2025</span>
+        <span>ONE MORE RUN.</span>
+        <span>ECHO RUNNER <span class="copyright">©</span> 2026</span>
       </footer>
     </main>
   </body>
