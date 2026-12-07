@@ -175,6 +175,73 @@ h1 span {
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.25), inset 0 1px rgba(255, 255, 255, 0.025);
 }
 
+.campaign-panel {
+  padding: 15px 20px 14px;
+  border-bottom: 1px solid rgba(159, 190, 255, 0.1);
+  background: rgba(5, 17, 39, 0.34);
+}
+
+.campaign-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.campaign-level,
+.campaign-phase {
+  margin: 0;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.campaign-level {
+  color: var(--cyan);
+}
+
+.campaign-phase {
+  margin-top: 5px;
+  color: #a4b5d3;
+  font-size: 8px;
+}
+
+.campaign-count {
+  color: #d3def2;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.campaign-track {
+  height: 6px;
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.campaign-segment {
+  position: relative;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(159, 190, 255, 0.13);
+}
+
+.campaign-segment::after {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--phase-fill, 0%);
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4285ff, #66e4ff);
+  content: "";
+}
+
+.campaign-segment.is-complete::after {
+  width: 100%;
+}
+
 .canvas-wrap {
   position: relative;
   width: 100%;
@@ -401,6 +468,15 @@ canvas {
   .canvas-wrap {
     aspect-ratio: 4 / 3;
     min-height: 280px;
+  }
+
+  .campaign-panel {
+    padding-right: 13px;
+    padding-left: 13px;
+  }
+
+  .campaign-track {
+    gap: 2px;
   }
 
   .jump-button {

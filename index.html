@@ -10,7 +10,7 @@
     />
     <title>Echo Runner</title>
     <link rel="stylesheet" href="style.css" />
-    <script src="script.js" defer></script>
+    <script src="main.js" defer></script>
   </head>
   <body>
     <main class="game-shell">
@@ -37,11 +37,30 @@
           <p class="eyebrow"><span class="live-dot"></span> ENDLESS RUNNER</p>
           <h1 id="game-title">Run the <span>echo.</span></h1>
           <p class="intro-copy">
-            Leap over the glitches. Keep moving and see how far your echo can go.
+            Clear 20 phases across four levels. Level 4 pushes your reflexes to the limit.
           </p>
         </div>
 
         <div class="game-card">
+          <div class="campaign-panel">
+            <div class="campaign-heading">
+              <div>
+                <p class="campaign-level" id="campaign-level">LEVEL 1 · TRAINING LOOP</p>
+                <p class="campaign-phase" id="campaign-phase">PHASE 1 OF 5</p>
+              </div>
+              <span class="campaign-count" id="campaign-count">01 / 20</span>
+            </div>
+            <div
+              class="campaign-track"
+              id="campaign-track"
+              role="progressbar"
+              aria-label="Campaign progress"
+              aria-valuemin="0"
+              aria-valuemax="2000"
+              aria-valuenow="0"
+              aria-valuetext="Level 1, phase 1 of 5"
+            ></div>
+          </div>
           <div class="canvas-wrap" id="canvas-wrap">
             <canvas
               id="game-canvas"
@@ -53,7 +72,7 @@
               <div class="overlay-content">
                 <span class="overlay-kicker" id="overlay-kicker">SYSTEM ONLINE</span>
                 <h2 id="overlay-title">Ready to run?</h2>
-                <p id="overlay-copy">Jump over the glitches and beat your best.</p>
+                <p id="overlay-copy">Clear 20 phases across four levels. Jump over every glitch.</p>
                 <button class="primary-button" id="start-button" type="button" hidden>
                   <span id="button-label">START RUN</span>
                   <span aria-hidden="true">↗</span>

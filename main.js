@@ -1,0 +1,613 @@
+"use strict";
+
+const canvas = document.getElementById("game-canvas");
+const context = canvas.getContext("2d");
+const canvasWrap = document.getElementById("canvas-wrap");
+const overlay = document.getElementById("game-overlay");
+const overlayKicker = document.getElementById("overlay-kicker");
+const overlayTitle = document.getElementById("overlay-title");
+const overlayCopy = document.getElementById("overlay-copy");
+const loadingIndicator = document.getElementById("loading-indicator");
+const startButton = document.getElementById("start-button");
+const buttonLabel = document.getElementById("button-label");
+const jumpButton = document.getElementById("jump-button");
+const scoreElement = document.getElementById("score");
+const bestScoreElement = document.getElementById("best-score");
+const gameStatus = document.getElementById("game-status");
+const campaignLevel = document.getElementById("campaign-level");
+const campaignPhase = document.getElementById("campaign-phase");
+const campaignCount = document.getElementById("campaign-count");
+const campaignTrack = document.getElementById("campaign-track");
+
+if (!context) {
+  throw new Error("Echo Runner requires an HTML5 canvas 2D context.");
+}
+
+const GAME_STATES = {
+  LOADING: "loading",
+  READY: "ready",
+  RUNNING: "running",
+  OVER: "over",
+  COMPLETE: "complete",
+};
+
+const LEVELS = [
+  {
+    name: "TRAINING LOOP",
+    speed: 320,
+    phaseSpeed: 13,
+    ramp: 3,
+    spawnMin: 1.35,
+    spawnMax: 1.8,
+    spawnReduction: 0.08,
+    heightMin: 25,
+    heightMax: 40,
+    heightGrowth: 4,
+    widthMin: 20,
+    widthMax: 32,
+    skyTop: "#0b1c3c",
+    skyBottom: "#102e58",
+    ground: "#0a1831",
+    obstacle: "#ff648f",
+    obstacleHighlight: "#ffc0d1",
+  },
+  {
+    name: "NEON DIVIDE",
+    speed: 400,
+    phaseSpeed: 17,
+    ramp: 3.5,
+    spawnMin: 1.1,
+    spawnMax: 1.48,
+    spawnReduction: 0.09,
+    heightMin: 30,
+    heightMax: 46,
+    heightGrowth: 5,
+    widthMin: 22,
+    widthMax: 35,
+    skyTop: "#11193f",
+    skyBottom: "#251e61",
+    ground: "#111738",
+    obstacle: "#b779ff",
+    obstacleHighlight: "#e1c0ff",
+  },
+  {
+    name: "ECHO STORM",
+    speed: 500,
+    phaseSpeed: 20,
+    ramp: 4.5,
+    spawnMin: 0.94,
+    spawnMax: 1.22,
+    spawnReduction: 0.08,
+    heightMin: 34,
+    heightMax: 50,
+    heightGrowth: 6,
+    widthMin: 24,
+    widthMax: 38,
+    skyTop: "#19223e",
+    skyBottom: "#4b234a",
+    ground: "#20182e",
+    obstacle: "#ff985f",
+    obstacleHighlight: "#ffe0a6",
+  },
+  {
+    name: "NIGHTMARE PROTOCOL",
+    speed: 650,
+    phaseSpeed: 24,
+    ramp: 6,
+    spawnMin: 0.84,
+    spawnMax: 1.04,
+    spawnReduction: 0.07,
+    heightMin: 38,
+    heightMax: 54,
+    heightGrowth: 7,
+    widthMin: 27,
+    widthMax: 42,
+    skyTop: "#271637",
+    skyBottom: "#681f48",
+    ground: "#29152e",
+    obstacle: "#ff365f",
+    obstacleHighlight: "#ffb2b7",
+  },
+];
+
+const PHASES_PER_LEVEL = 5;
+const TOTAL_PHASES = LEVELS.length * PHASES_PER_LEVEL;
+const PHASE_DISTANCE = 1600;
+const PLAYER = {
+  width: 38,
+  height: 54,
+  x: 90,
+  y: 0,
+  velocityY: 0,
+  grounded: true,
+};
+const PHYSICS = {
+  gravity: 1900,
+  jumpVelocity: -680,
+};
+
+let width = 0;
+let height = 0;
+let groundY = 0;
+let state = GAME_STATES.LOADING;
+let score = 0;
+let bestScore = 0;
+let speed = LEVELS[0].speed;
+let spawnTimer = 0;
+let lastFrameTime = 0;
+let elapsed = 0;
+let distance = 0;
+let phaseIndex = 0;
+let phaseBanner = "";
+let phaseBannerTimer = 0;
+let obstacles = [];
+const phaseSegments = [];
+
+function createCampaignSegments() {
+  for (let index = 0; index < TOTAL_PHASES; index += 1) {
+    const segment = document.createElement("span");
+    segment.className = "campaign-segment";
+    segment.setAttribute("aria-hidden", "true");
+    campaignTrack.appendChild(segment);
+    phaseSegments.push(segment);
+  }
+}
+
+function getLevelIndex() {
+  return Math.min(Math.floor(phaseIndex / PHASES_PER_LEVEL), LEVELS.length - 1);
+}
+
+function getPhaseInLevel() {
+  return Math.min((phaseIndex % PHASES_PER_LEVEL) + 1, PHASES_PER_LEVEL);
+}
+
+function getCurrentLevel() {
+  return LEVELS[getLevelIndex()];
+}
+
+function getPhaseSettings() {
+  const level = getCurrentLevel();
+  const phaseProgress = (getPhaseInLevel() - 1) / (PHASES_PER_LEVEL - 1);
+  return {
+    ...level,
+    spawnMin: level.spawnMin - phaseProgress * level.spawnReduction,
+    spawnMax: level.spawnMax - phaseProgress * level.spawnReduction,
+    heightMax: level.heightMax + phaseProgress * level.heightGrowth,
+  };
+}
+
+function updateCampaignDisplay() {
+  const displayIndex = Math.min(phaseIndex, TOTAL_PHASES - 1);
+  const displayLevel = Math.floor(displayIndex / PHASES_PER_LEVEL);
+  const displayPhase = (displayIndex % PHASES_PER_LEVEL) + 1;
+  const progressInPhase = phaseIndex >= TOTAL_PHASES
+    ? 1
+    : Math.max(0, Math.min(1, (distance - phaseIndex * PHASE_DISTANCE) / PHASE_DISTANCE));
+  const totalProgress = phaseIndex >= TOTAL_PHASES
+    ? TOTAL_PHASES * 100
+    : phaseIndex * 100 + Math.floor(progressInPhase * 100);
+
+  campaignLevel.textContent = `LEVEL ${displayLevel + 1} · ${LEVELS[displayLevel].name}`;
+  campaignPhase.textContent = `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
+  campaignCount.textContent = `${String(Math.min(phaseIndex + 1, TOTAL_PHASES)).padStart(2, "0")} / ${TOTAL_PHASES}`;
+  campaignTrack.setAttribute("aria-valuenow", String(totalProgress));
+  campaignTrack.setAttribute(
+    "aria-valuetext",
+    `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
+  );
+
+  phaseSegments.forEach((segment, index) => {
+    segment.classList.toggle("is-complete", index < phaseIndex);
+    segment.classList.toggle("is-current", index === phaseIndex && phaseIndex < TOTAL_PHASES);
+    segment.style.setProperty(
+      "--phase-fill",
+      index < phaseIndex ? "100%" : index === phaseIndex ? `${progressInPhase * 100}%` : "0%",
+    );
+  });
+}
+
+function resizeCanvas() {
+  const bounds = canvasWrap.getBoundingClientRect();
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const previousGroundY = groundY;
+
+  width = bounds.width;
+  height = bounds.height;
+  canvas.width = Math.round(width * pixelRatio);
+  canvas.height = Math.round(height * pixelRatio);
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+  groundY = height * 0.79;
+  PLAYER.x = Math.max(52, width * 0.13);
+  if (PLAYER.grounded) {
+    PLAYER.y = groundY - PLAYER.height;
+  } else {
+    PLAYER.y += groundY - previousGroundY;
+  }
+  obstacles.forEach((obstacle) => {
+    obstacle.y = groundY - obstacle.height;
+  });
+  draw();
+}
+
+function drawBackground() {
+  const level = getCurrentLevel();
+  const sky = context.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, level.skyTop);
+  sky.addColorStop(1, level.skyBottom);
+  context.fillStyle = sky;
+  context.fillRect(0, 0, width, height);
+
+  for (let index = 0; index < 36; index += 1) {
+    const starX = (index * 137 + 41) % width;
+    const starY = (index * 67 + 29) % Math.max(1, groundY * 0.76);
+    const twinkle = 0.28 + Math.sin(elapsed * 2 + index) * 0.13;
+    context.fillStyle = `rgba(194, 215, 255, ${twinkle})`;
+    context.fillRect(starX, starY, index % 4 === 0 ? 2 : 1, index % 4 === 0 ? 2 : 1);
+  }
+
+  const glow = context.createRadialGradient(
+    width * 0.72,
+    groundY,
+    8,
+    width * 0.72,
+    groundY,
+    width * 0.55,
+  );
+  glow.addColorStop(0, "rgba(90, 118, 255, 0.2)");
+  glow.addColorStop(1, "rgba(90, 118, 255, 0)");
+  context.fillStyle = glow;
+  context.fillRect(0, 0, width, height);
+}
+
+function drawGround() {
+  const level = getCurrentLevel();
+  context.fillStyle = level.ground;
+  context.fillRect(0, groundY, width, height - groundY);
+
+  context.strokeStyle = "rgba(116, 179, 255, 0.28)";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(0, groundY + 0.5);
+  context.lineTo(width, groundY + 0.5);
+  context.stroke();
+
+  const gridOffset = (distance * 0.75) % 46;
+  context.strokeStyle = "rgba(141, 168, 255, 0.14)";
+  context.beginPath();
+  for (let x = -gridOffset; x < width; x += 46) {
+    context.moveTo(x, groundY);
+    context.lineTo(x - 32, height);
+  }
+  for (let y = groundY + 22; y < height; y += 22) {
+    context.moveTo(0, y);
+    context.lineTo(width, y);
+  }
+  context.stroke();
+}
+
+function roundedRect(x, y, rectWidth, rectHeight, radius) {
+  context.beginPath();
+  context.roundRect(x, y, rectWidth, rectHeight, radius);
+}
+
+function drawPlayer() {
+  const bounce = PLAYER.grounded ? Math.sin(elapsed * 15) * 1.5 : 0;
+  const x = PLAYER.x;
+  const y = PLAYER.y + bounce;
+
+  context.fillStyle = "rgba(38, 156, 255, 0.28)";
+  context.beginPath();
+  context.ellipse(x + PLAYER.width / 2, groundY + 2, PLAYER.width * 0.8, 5, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#3979ed";
+  context.fillRect(x + 7, y + 34, 10, 20);
+  context.fillRect(x + 23, y + 34, 10, 20);
+  context.fillStyle = "#8cecff";
+  context.fillRect(x + 5, y + 50, 13, 5);
+  context.fillRect(x + 21, y + 50, 13, 5);
+
+  context.shadowColor = "rgba(67, 180, 255, 0.55)";
+  context.shadowBlur = 18;
+  context.fillStyle = "#4daaff";
+  roundedRect(x + 3, y + 16, 32, 27, 8);
+  context.fill();
+  context.shadowBlur = 0;
+
+  context.fillStyle = "#b7f5ff";
+  roundedRect(x + 8, y + 1, 23, 22, 8);
+  context.fill();
+  context.fillStyle = "#20558d";
+  roundedRect(x + 10, y + 8, 19, 6, 3);
+  context.fill();
+  context.fillStyle = "#79efff";
+  context.fillRect(x + 13, y + 9, 3, 2);
+  context.fillRect(x + 23, y + 9, 3, 2);
+
+  context.fillStyle = "#73d7ff";
+  context.fillRect(x, y + 22, 6, 16);
+  context.fillRect(x + 32, y + 22, 6, 16);
+}
+
+function drawObstacle(obstacle) {
+  const level = getCurrentLevel();
+  context.shadowColor = level.obstacle;
+  context.shadowBlur = 14;
+  context.fillStyle = level.obstacle;
+  roundedRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height, 5);
+  context.fill();
+  context.shadowBlur = 0;
+
+  context.fillStyle = level.obstacleHighlight;
+  context.fillRect(obstacle.x + 5, obstacle.y + 7, Math.max(2, obstacle.width - 10), 3);
+  context.fillStyle = "rgba(40, 16, 55, 0.45)";
+  context.fillRect(
+    obstacle.x + 6,
+    obstacle.y + obstacle.height - 11,
+    Math.max(2, obstacle.width - 12),
+    4,
+  );
+}
+
+function drawPhaseBanner() {
+  if (phaseBannerTimer <= 0) return;
+  const alpha = Math.min(1, phaseBannerTimer * 2);
+  context.save();
+  context.globalAlpha = alpha;
+  context.fillStyle = "rgba(5, 15, 34, 0.66)";
+  roundedRect(width * 0.5 - 130, 24, 260, 38, 7);
+  context.fill();
+  context.fillStyle = "#dff9ff";
+  context.font = "600 12px Consolas, monospace";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(phaseBanner, width / 2, 43);
+  context.restore();
+}
+
+function draw() {
+  if (!width || !height) return;
+  context.clearRect(0, 0, width, height);
+  drawBackground();
+  drawGround();
+  obstacles.forEach(drawObstacle);
+  drawPlayer();
+  drawPhaseBanner();
+}
+
+function setScore(nextScore) {
+  score = nextScore;
+  scoreElement.textContent = String(score).padStart(5, "0");
+}
+
+function setState(nextState) {
+  state = nextState;
+  const statusLabels = {
+    [GAME_STATES.LOADING]: "LOADING GAME",
+    [GAME_STATES.READY]: "READY WHEN YOU ARE",
+    [GAME_STATES.RUNNING]: `LEVEL ${getLevelIndex() + 1} · PHASE ${getPhaseInLevel()} / ${PHASES_PER_LEVEL}`,
+    [GAME_STATES.OVER]: "RUN COMPLETE",
+    [GAME_STATES.COMPLETE]: "CAMPAIGN CLEARED",
+  };
+  gameStatus.textContent = statusLabels[nextState];
+}
+
+function showOverlay(kicker, title, copy, actionLabel) {
+  overlayKicker.textContent = kicker;
+  overlayTitle.textContent = title;
+  overlayCopy.textContent = copy;
+  loadingIndicator.hidden = true;
+  startButton.hidden = false;
+  buttonLabel.textContent = actionLabel;
+  overlay.classList.remove("is-hidden");
+}
+
+function applyPhaseDifficulty() {
+  const level = getCurrentLevel();
+  speed = level.speed + (getPhaseInLevel() - 1) * level.phaseSpeed;
+}
+
+function startRun() {
+  if (
+    state !== GAME_STATES.READY &&
+    state !== GAME_STATES.OVER &&
+    state !== GAME_STATES.COMPLETE
+  ) {
+    return;
+  }
+
+  phaseIndex = 0;
+  setScore(0);
+  distance = 0;
+  elapsed = 0;
+  phaseBanner = "LEVEL 1 · PHASE 1";
+  phaseBannerTimer = 1.8;
+  obstacles = [];
+  PLAYER.y = groundY - PLAYER.height;
+  PLAYER.velocityY = 0;
+  PLAYER.grounded = true;
+  applyPhaseDifficulty();
+  spawnTimer = getPhaseSettings().spawnMin;
+  updateCampaignDisplay();
+  setState(GAME_STATES.RUNNING);
+  overlay.classList.add("is-hidden");
+  lastFrameTime = performance.now();
+}
+
+function jump() {
+  if (state !== GAME_STATES.RUNNING || !PLAYER.grounded) return;
+  PLAYER.velocityY = PHYSICS.jumpVelocity;
+  PLAYER.grounded = false;
+}
+
+function addObstacle() {
+  const level = getPhaseSettings();
+  const obstacleHeight = level.heightMin + Math.random() * (level.heightMax - level.heightMin);
+  const obstacleWidth = level.widthMin + Math.random() * (level.widthMax - level.widthMin);
+  obstacles.push({
+    x: width + obstacleWidth,
+    y: groundY - obstacleHeight,
+    width: obstacleWidth,
+    height: obstacleHeight,
+  });
+  spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
+}
+
+function intersects(player, obstacle) {
+  const insetX = 7;
+  const insetY = 5;
+  return (
+    player.x + insetX < obstacle.x + obstacle.width &&
+    player.x + player.width - insetX > obstacle.x &&
+    player.y + insetY < obstacle.y + obstacle.height &&
+    player.y + player.height > obstacle.y
+  );
+}
+
+function updateBestScore() {
+  bestScore = Math.max(bestScore, score);
+  bestScoreElement.textContent = String(bestScore).padStart(5, "0");
+}
+
+function endRun() {
+  if (state !== GAME_STATES.RUNNING) return;
+  setState(GAME_STATES.OVER);
+  updateBestScore();
+  const levelNumber = getLevelIndex() + 1;
+  const phaseNumber = getPhaseInLevel();
+  showOverlay(
+    `LEVEL ${levelNumber} · PHASE ${phaseNumber} OF ${PHASES_PER_LEVEL}`,
+    "Echo lost.",
+    `Score ${score}. You reached phase ${phaseNumber} of level ${levelNumber}. Give it another run.`,
+    "TRY AGAIN",
+  );
+}
+
+function finishCampaign() {
+  setState(GAME_STATES.COMPLETE);
+  updateBestScore();
+  showOverlay(
+    "CAMPAIGN COMPLETE",
+    "Echo mastered.",
+    `You cleared all ${TOTAL_PHASES} phases and scored ${score}. The runner is yours.`,
+    "PLAY AGAIN",
+  );
+}
+
+function advancePhase() {
+  phaseIndex += 1;
+  if (phaseIndex >= TOTAL_PHASES) {
+    updateCampaignDisplay();
+    finishCampaign();
+    return false;
+  }
+
+  applyPhaseDifficulty();
+  const levelNumber = getLevelIndex() + 1;
+  const phaseNumber = getPhaseInLevel();
+  phaseBanner = `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
+  phaseBannerTimer = 1.8;
+  spawnTimer = getPhaseSettings().spawnMin;
+  updateCampaignDisplay();
+  setState(GAME_STATES.RUNNING);
+  return true;
+}
+
+function update(delta) {
+  elapsed += delta;
+  phaseBannerTimer = Math.max(0, phaseBannerTimer - delta);
+  distance += speed * delta;
+  score = Math.floor(distance / 10);
+  scoreElement.textContent = String(score).padStart(5, "0");
+
+  const level = getCurrentLevel();
+  speed += level.ramp * delta;
+
+  if (!PLAYER.grounded) {
+    PLAYER.velocityY += PHYSICS.gravity * delta;
+    PLAYER.y += PLAYER.velocityY * delta;
+    if (PLAYER.y + PLAYER.height >= groundY) {
+      PLAYER.y = groundY - PLAYER.height;
+      PLAYER.velocityY = 0;
+      PLAYER.grounded = true;
+    }
+  }
+
+  spawnTimer -= delta;
+  if (spawnTimer <= 0) addObstacle();
+
+  for (const obstacle of obstacles) {
+    obstacle.x -= speed * delta;
+    if (intersects(PLAYER, obstacle)) {
+      endRun();
+      return;
+    }
+  }
+  obstacles = obstacles.filter((obstacle) => obstacle.x + obstacle.width > 0);
+
+  while (distance >= (phaseIndex + 1) * PHASE_DISTANCE) {
+    if (!advancePhase()) return;
+  }
+
+  updateCampaignDisplay();
+}
+
+function frame(timestamp) {
+  if (state === GAME_STATES.RUNNING) {
+    const delta = Math.min((timestamp - lastFrameTime) / 1000, 0.035);
+    lastFrameTime = timestamp;
+    update(delta);
+  }
+  draw();
+  window.requestAnimationFrame(frame);
+}
+
+function finishLoading() {
+  setState(GAME_STATES.READY);
+  overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
+  overlayTitle.textContent = "Ready to run?";
+  overlayCopy.textContent = `Clear ${TOTAL_PHASES} phases across four levels. Jump over every glitch.`;
+  loadingIndicator.hidden = true;
+  startButton.hidden = false;
+}
+
+startButton.addEventListener("click", startRun);
+jumpButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  jump();
+});
+canvas.addEventListener("pointerdown", () => {
+  if (state === GAME_STATES.RUNNING) jump();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.repeat) return;
+  const key = event.key.toLowerCase();
+  if (key === " " || key === "arrowup" || key === "w") {
+    event.preventDefault();
+    if (state === GAME_STATES.RUNNING) jump();
+    else if (
+      state === GAME_STATES.READY ||
+      state === GAME_STATES.OVER ||
+      state === GAME_STATES.COMPLETE
+    ) {
+      startRun();
+    }
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) lastFrameTime = performance.now();
+});
+
+createCampaignSegments();
+updateCampaignDisplay();
+
+if ("ResizeObserver" in window) {
+  new ResizeObserver(resizeCanvas).observe(canvasWrap);
+} else {
+  window.addEventListener("resize", resizeCanvas);
+}
+
+resizeCanvas();
+window.requestAnimationFrame(frame);
+window.setTimeout(finishLoading, 550);
