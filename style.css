@@ -329,7 +329,8 @@ canvas {
 }
 
 .primary-button:focus-visible,
-.jump-button:focus-visible {
+.jump-button:focus-visible,
+.slide-button:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 3px;
 }
@@ -357,10 +358,9 @@ canvas {
   animation: spin 750ms linear infinite;
 }
 
-.jump-button {
+.jump-button,
+.slide-button {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
   z-index: 1;
   min-width: 82px;
   min-height: 42px;
@@ -376,6 +376,16 @@ canvas {
   font-weight: 700;
   letter-spacing: 0.1em;
   touch-action: manipulation;
+}
+
+.jump-button {
+  right: 16px;
+  bottom: 16px;
+}
+
+.slide-button {
+  top: 16px;
+  left: 16px;
 }
 
 .game-footer {
@@ -495,7 +505,8 @@ canvas {
     gap: 2px;
   }
 
-  .jump-button {
+  .jump-button,
+  .slide-button {
     display: inline-flex;
   }
 

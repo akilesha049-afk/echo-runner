@@ -11,6 +11,7 @@ const loadingIndicator = document.getElementById("loading-indicator");
 const startButton = document.getElementById("start-button");
 const buttonLabel = document.getElementById("button-label");
 const jumpButton = document.getElementById("jump-button");
+const slideButton = document.getElementById("slide-button");
 const scoreElement = document.getElementById("score");
 const coinCountElement = document.getElementById("coin-count");
 const bestScoreElement = document.getElementById("best-score");
@@ -117,11 +118,14 @@ const PHASE_DISTANCE = 1600;
 const PLAYER = {
   width: 38,
   height: 54,
+  slideHeight: 28,
   x: 90,
   y: 0,
   velocityY: 0,
   grounded: true,
   jumpsUsed: 0,
+  sliding: false,
+  platform: null,
 };
 const PHYSICS = {
   gravity: 1900,
@@ -146,6 +150,9 @@ let phaseBanner = "";
 let phaseBannerTimer = 0;
 let obstacles = [];
 let coins = [];
+let gaps = [];
+let gapSpawnTimer = 0;
+let slideHeld = false;
 const phaseSegments = [];
 
 function createCampaignSegments() {
@@ -234,12 +241,14 @@ function resizeCanvas() {
   groundY = height * 0.79;
   PLAYER.x = Math.max(52, width * 0.13);
   if (PLAYER.grounded) {
-    PLAYER.y = groundY - PLAYER.height;
+    PLAYER.y = groundY - (PLAYER.sliding ? PLAYER.slideHeight : PLAYER.height);
   } else {
     PLAYER.y += groundY - previousGroundY;
   }
   obstacles.forEach((obstacle) => {
-    obstacle.y = groundY - obstacle.height;
+    obstacle.y = obstacle.type === "barrier"
+      ? groundY - PLAYER.height - 5
+      : groundY - obstacle.height;
   });
   coins.forEach((coin) => {
     coin.y += groundY - previousGroundY;
@@ -301,6 +310,17 @@ function drawGround() {
     context.lineTo(width, y);
   }
   context.stroke();
+
+  gaps.forEach((gap) => {
+    const opening = context.createLinearGradient(0, groundY, 0, height);
+    opening.addColorStop(0, level.skyBottom);
+    opening.addColorStop(1, "#050a18");
+    context.fillStyle = opening;
+    context.fillRect(gap.x, groundY, gap.width, height - groundY);
+    context.fillStyle = "rgba(102, 228, 255, 0.35)";
+    context.fillRect(gap.x - 1, groundY, 2, 12);
+    context.fillRect(gap.x + gap.width - 1, groundY, 2, 12);
+  });
 }
 
 function roundedRect(x, y, rectWidth, rectHeight, radius) {
@@ -317,6 +337,21 @@ function drawPlayer() {
   context.beginPath();
   context.ellipse(x + PLAYER.width / 2, groundY + 2, PLAYER.width * 0.8, 5, 0, 0, Math.PI * 2);
   context.fill();
+
+  if (PLAYER.sliding) {
+    context.fillStyle = "#3979ed";
+    roundedRect(x + 2, y + 9, 34, 17, 8);
+    context.fill();
+    context.fillStyle = "#b7f5ff";
+    roundedRect(x + 22, y + 2, 16, 16, 7);
+    context.fill();
+    context.fillStyle = "#20558d";
+    roundedRect(x + 26, y + 7, 11, 5, 2);
+    context.fill();
+    context.fillStyle = "#79efff";
+    context.fillRect(x + 29, y + 8, 2, 2);
+    return;
+  }
 
   context.fillStyle = "#3979ed";
   context.fillRect(x + 7, y + 34, 10, 20);
@@ -349,6 +384,24 @@ function drawPlayer() {
 
 function drawObstacle(obstacle) {
   const level = getCurrentLevel();
+  if (obstacle.type === "barrier") {
+    context.shadowColor = level.obstacle;
+    context.shadowBlur = 14;
+    context.fillStyle = level.obstacle;
+    roundedRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height, 5);
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = level.obstacleHighlight;
+    context.lineWidth = 3;
+    context.beginPath();
+    for (let x = obstacle.x + 12; x < obstacle.x + obstacle.width - 4; x += 22) {
+      context.moveTo(x, obstacle.y + obstacle.height - 2);
+      context.lineTo(x + 9, obstacle.y + 2);
+    }
+    context.stroke();
+    return;
+  }
+
   const isStone = obstacle.type === "stone";
   context.shadowColor = isStone ? "rgba(195, 211, 235, 0.6)" : level.obstacle;
   context.shadowBlur = 14;
@@ -393,6 +446,23 @@ function drawObstacle(obstacle) {
   }
 }
 
+function getPlatformY(gap) {
+  return groundY - 18 + Math.sin(elapsed * 1.7 + gap.phase) * 6;
+}
+
+function drawMovingPlatform(gap) {
+  const platformX = gap.x + gap.platformOffset;
+  const platformY = getPlatformY(gap);
+  context.shadowColor = "#66e4ff";
+  context.shadowBlur = 12;
+  context.fillStyle = "#3979ed";
+  roundedRect(platformX, platformY, gap.platformWidth, 10, 4);
+  context.fill();
+  context.shadowBlur = 0;
+  context.fillStyle = "#a9f3ff";
+  context.fillRect(platformX + 6, platformY + 2, gap.platformWidth - 12, 2);
+}
+
 function drawCoin(coin) {
   context.shadowColor = "rgba(255, 197, 78, 0.75)";
   context.shadowBlur = 12;
@@ -430,6 +500,7 @@ function draw() {
   context.clearRect(0, 0, width, height);
   drawBackground();
   drawGround();
+  gaps.forEach(drawMovingPlatform);
   obstacles.forEach(drawObstacle);
   coins.forEach(drawCoin);
   drawPlayer();
@@ -497,6 +568,8 @@ function startRun() {
   PLAYER.velocityY = 0;
   PLAYER.grounded = true;
   PLAYER.jumpsUsed = 0;
+  PLAYER.sliding = false;
+  slideHeld = false;
   applyPhaseDifficulty();
   spawnTimer = getPhaseSettings().spawnMin;
   updateCampaignDisplay();
@@ -510,18 +583,29 @@ function jump() {
   PLAYER.velocityY = PHYSICS.jumpVelocity;
   PLAYER.grounded = false;
   PLAYER.jumpsUsed += 1;
+  PLAYER.sliding = false;
+  slideHeld = false;
 }
 
 function addObstacle() {
   const level = getPhaseSettings();
-  const obstacleHeight = level.heightMin + Math.random() * (level.heightMax - level.heightMin);
-  const obstacleWidth = level.widthMin + Math.random() * (level.widthMax - level.widthMin);
+  const typeRoll = Math.random();
+  const barrierChance = isBeginnerFinalChallenge() ? 0.3 : 0.18;
+  const type = typeRoll < barrierChance
+    ? "barrier"
+    : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
+  const obstacleHeight = type === "barrier"
+    ? 16
+    : level.heightMin + Math.random() * (level.heightMax - level.heightMin);
+  const obstacleWidth = type === "barrier"
+    ? 70 + Math.random() * 25
+    : level.widthMin + Math.random() * (level.widthMax - level.widthMin);
   obstacles.push({
     x: width + obstacleWidth,
-    y: groundY - obstacleHeight,
+    y: type === "barrier" ? groundY - PLAYER.height - 5 : groundY - obstacleHeight,
     width: obstacleWidth,
     height: obstacleHeight,
-    type: Math.random() < 0.5 ? "box" : "stone",
+    type,
     speedFactor: isBeginnerFinalChallenge()
       ? 0.78
       : Math.random() < 0.5 ? 0.78 : 1,
@@ -547,11 +631,12 @@ function addCoins() {
 function intersects(player, obstacle) {
   const insetX = 7;
   const insetY = 5;
+  const playerHeight = player.sliding ? player.slideHeight : player.height;
   return (
     player.x + insetX < obstacle.x + obstacle.width &&
     player.x + player.width - insetX > obstacle.x &&
     player.y + insetY < obstacle.y + obstacle.height &&
-    player.y + player.height > obstacle.y
+    player.y + playerHeight > obstacle.y
   );
 }
 
@@ -638,6 +723,11 @@ function update(delta) {
     }
   }
 
+  PLAYER.sliding = slideHeld && PLAYER.grounded;
+  if (PLAYER.grounded) {
+    PLAYER.y = groundY - (PLAYER.sliding ? PLAYER.slideHeight : PLAYER.height);
+  }
+
   spawnTimer -= delta;
   if (spawnTimer <= 0) addObstacle();
 
@@ -682,7 +772,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Watch obstacles as they move closer. Press Space, ↑, or W to jump; press twice before landing to double-jump. Collect coins as you dodge. Tap JUMP on touch screens.";
+  overlayCopy.textContent = "Press Space, ↑, or W to jump (twice for a double-jump). Hold ↓ to slide under overhead barriers. Collect coins and dodge obstacles; tap JUMP or hold SLIDE on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
@@ -692,12 +782,27 @@ jumpButton.addEventListener("pointerdown", (event) => {
   event.preventDefault();
   jump();
 });
+slideButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  slideHeld = true;
+});
+document.addEventListener("pointerup", () => {
+  slideHeld = false;
+});
+document.addEventListener("pointercancel", () => {
+  slideHeld = false;
+});
 canvas.addEventListener("pointerdown", () => {
   if (state === GAME_STATES.RUNNING) jump();
 });
 document.addEventListener("keydown", (event) => {
   if (event.repeat) return;
   const key = event.key.toLowerCase();
+  if (key === "arrowdown") {
+    event.preventDefault();
+    slideHeld = true;
+    return;
+  }
   if (key === " " || key === "arrowup" || key === "w") {
     event.preventDefault();
     if (state === GAME_STATES.RUNNING) jump();
@@ -710,8 +815,18 @@ document.addEventListener("keydown", (event) => {
     }
   }
 });
+document.addEventListener("keyup", (event) => {
+  if (event.key.toLowerCase() === "arrowdown") {
+    event.preventDefault();
+    slideHeld = false;
+  }
+});
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) lastFrameTime = performance.now();
+  if (document.hidden) {
+    slideHeld = false;
+  } else {
+    lastFrameTime = performance.now();
+  }
 });
 
 createCampaignSegments();
