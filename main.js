@@ -193,6 +193,14 @@ function isDarkModeChallenge() {
   return getLevelIndex() === 1 && getPhaseInLevel() === PHASES_PER_LEVEL;
 }
 
+function isExtremeFinalChallenge() {
+  return isTrapZone();
+}
+
+function hasLimitedVisibility() {
+  return isDarkModeChallenge() || isExtremeFinalChallenge();
+}
+
 function getPhaseSettings() {
   const level = getCurrentLevel();
   const phaseProgress = (getPhaseInLevel() - 1) / (PHASES_PER_LEVEL - 1);
@@ -200,8 +208,8 @@ function getPhaseSettings() {
     ? 0.8
     : isBeginnerFinalChallenge()
       ? 0.9
-      : isTrapZone()
-        ? 0.82
+      : isExtremeFinalChallenge()
+        ? 0.68
         : isDarkModeChallenge() ? 0.9 : 1;
   return {
     ...level,
@@ -223,7 +231,7 @@ function updateCampaignDisplay() {
     : phaseIndex * 100 + Math.floor(progressInPhase * 100);
   const isHighSpeedFinal = displayLevel === LEVELS.length - 1 &&
     displayPhase === PHASES_PER_LEVEL;
-  const isTrapZoneFinal = displayLevel === 2 && displayPhase === PHASES_PER_LEVEL;
+  const isExtremeFinal = displayLevel === 2 && displayPhase === PHASES_PER_LEVEL;
   const isDarkModeFinal = displayLevel === 1 && displayPhase === PHASES_PER_LEVEL;
 
   campaignLevel.textContent = `LEVEL ${displayLevel + 1} · ${LEVELS[displayLevel].name}`;
@@ -232,8 +240,8 @@ function updateCampaignDisplay() {
     ? "COMBO JUMP · UNLOCK LEVEL 2"
     : isHighSpeedFinal
       ? "HIGH-SPEED CHALLENGE"
-      : isTrapZoneFinal
-        ? "TRAP ZONE"
+      : isExtremeFinal
+        ? "EXTREME FINAL · UNLOCK LEVEL 4"
         : isDarkModeFinal
           ? "DARK MODE CHALLENGE"
           : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
@@ -245,8 +253,8 @@ function updateCampaignDisplay() {
       ? "Level 1 combo jump challenge; complete it to unlock level 2"
       : isHighSpeedFinal
         ? "Level 4 high-speed challenge"
-        : isTrapZoneFinal
-          ? "Level 3 trap zone"
+        : isExtremeFinal
+          ? "Level 3 extreme final challenge; complete it to unlock level 4"
           : isDarkModeFinal
             ? "Level 2 dark mode challenge"
             : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
@@ -535,7 +543,7 @@ function drawCoin(coin) {
 }
 
 function drawLimitedVisibility() {
-  if (!isDarkModeChallenge()) return;
+  if (!hasLimitedVisibility()) return;
   const centerX = PLAYER.x + PLAYER.width / 2;
   const centerY = groundY - 28;
   const radius = Math.max(220, Math.min(width * 0.57, height * 1.05));
@@ -613,6 +621,7 @@ function applyPhaseDifficulty() {
   const level = getCurrentLevel();
   speed = level.speed + (getPhaseInLevel() - 1) * level.phaseSpeed;
   if (isBeginnerFinalChallenge()) speed += 24;
+  if (isExtremeFinalChallenge()) speed *= 1.2;
   if (isHighSpeedChallenge()) speed *= 1.35;
 }
 
@@ -670,30 +679,37 @@ function addObstacle() {
   const level = getPhaseSettings();
   const isJumpChallenge = isBeginnerFinalChallenge();
   const isTrap = isTrapZone();
-  const isDarkMode = isDarkModeChallenge();
+  const isExtreme = isExtremeFinalChallenge();
+  const isDarkMode = hasLimitedVisibility();
   const barrierChance = isJumpChallenge ? 0 : isTrap ? 0.38 : 0.18;
   let obstacleCount = 1;
-  if (isJumpChallenge && Math.random() < 0.65) {
+  if (isExtreme) {
+    const patternRoll = Math.random();
+    obstacleCount = patternRoll < 0.25 ? 3 : patternRoll < 0.7 ? 2 : 1;
+  } else if (isJumpChallenge && Math.random() < 0.65) {
     obstacleCount = 2;
   } else if (isTrap && Math.random() < 0.45) {
     obstacleCount = 2;
   } else if (isHighSpeedChallenge() && Math.random() < 0.6) {
     obstacleCount = 2;
   }
-  const largeObstacleIndex = isJumpChallenge && obstacleCount === 2
-    ? Math.floor(Math.random() * 2)
+  const hasJumpCombo = isJumpChallenge || isExtreme;
+  const largeObstacleIndex = hasJumpCombo && obstacleCount > 1
+    ? Math.floor(Math.random() * obstacleCount)
     : -1;
   let nextObstacleX = width;
   for (let index = 0; index < obstacleCount; index += 1) {
     const typeRoll = Math.random();
-    const type = typeRoll < barrierChance
-      ? "barrier"
-      : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
     const isLargeJumpObstacle = index === largeObstacleIndex;
+    const type = isLargeJumpObstacle
+      ? typeRoll < 0.5 ? "box" : "stone"
+      : typeRoll < barrierChance
+        ? "barrier"
+        : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
     const obstacleHeight = type === "barrier"
       ? 16
       : isLargeJumpObstacle
-        ? 132 + Math.random() * 12
+        ? (isExtreme ? 145 : 132) + Math.random() * (isExtreme ? 10 : 12)
         : isJumpChallenge
           ? 24 + Math.random() * 12
           : level.heightMin + Math.random() * (level.heightMax - level.heightMin);
@@ -708,6 +724,11 @@ function addObstacle() {
     const motionAmplitude = isDarkMode
       ? type === "barrier" ? 12 : 8
       : isMovingBarrier ? 12 : 0;
+    const obstacleSpeedFactor = isExtreme
+      ? 1.12 + Math.random() * 0.16
+      : isBeginnerFinalChallenge()
+        ? 0.78
+        : Math.random() < 0.5 ? 0.78 : 1;
     obstacles.push({
       x: obstacleX,
       y: baseY,
@@ -719,9 +740,7 @@ function addObstacle() {
       motionSpeed: motionAmplitude ? 2 + Math.random() * 0.8 : 0,
       motionPhase: Math.random() * Math.PI * 2,
       motionStyle: isDarkMode ? "lift" : "swing",
-      speedFactor: isBeginnerFinalChallenge()
-        ? 0.78
-        : Math.random() < 0.5 ? 0.78 : 1,
+      speedFactor: obstacleSpeedFactor,
     });
     nextObstacleX = obstacleX + obstacleWidth +
       (isJumpChallenge || isHighSpeedChallenge() || isTrap ? 34 + Math.random() * 18 : 0);
@@ -745,7 +764,8 @@ function addCoins() {
 }
 
 function addGap() {
-  const isDarkMode = isDarkModeChallenge();
+  const isDarkMode = hasLimitedVisibility();
+  const isExtreme = isExtremeFinalChallenge();
   const gapWidth = isDarkMode
     ? 132 + Math.random() * 36
     : 112 + Math.random() * 42;
@@ -764,7 +784,7 @@ function addGap() {
     platformTimer: disappearing ? 1.8 + Math.random() * 0.8 : 0,
   });
   gapSpawnTimer = disappearing
-    ? 3.8 + Math.random() * 1.5
+    ? isExtreme ? 3.2 + Math.random() * 1.2 : 3.8 + Math.random() * 1.5
     : isDarkMode ? 4.1 + Math.random() * 1.5 : 4.8 + Math.random() * 1.8;
 }
 
@@ -844,15 +864,17 @@ function advancePhase() {
   const phaseNumber = getPhaseInLevel();
   phaseBanner = phaseIndex === PHASES_PER_LEVEL
     ? "LEVEL 2 UNLOCKED!"
-    : isHighSpeedChallenge()
-      ? "HIGH-SPEED CHALLENGE"
-      : isTrapZone()
-        ? "TRAP ZONE"
-        : isDarkModeChallenge()
-          ? "DARK MODE CHALLENGE"
-          : isBeginnerFinalChallenge()
-            ? "COMBO JUMP · NORMAL + DOUBLE"
-            : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
+    : phaseIndex === PHASES_PER_LEVEL * 3
+      ? "LEVEL 4 UNLOCKED!"
+      : isHighSpeedChallenge()
+        ? "HIGH-SPEED CHALLENGE"
+        : isExtremeFinalChallenge()
+          ? "EXTREME FINAL CHALLENGE"
+          : isDarkModeChallenge()
+            ? "DARK MODE CHALLENGE"
+            : isBeginnerFinalChallenge()
+              ? "COMBO JUMP · NORMAL + DOUBLE"
+              : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
   phaseBannerTimer = 1.8;
   spawnTimer = getPhaseSettings().spawnMin;
   if (isTrapZone()) gapSpawnTimer = Math.min(gapSpawnTimer, 1.8);
@@ -988,7 +1010,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Trap Zone, platforms vanish and barriers move. In Dark Mode, visibility is limited and safe platforms are narrow. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
+  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Trap Zone, platforms vanish and barriers move. In Dark Mode, visibility is limited and safe platforms are narrow. The Level 3 finale combines these hazards at high speed; clear it to unlock Level 4. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
