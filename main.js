@@ -184,10 +184,12 @@ function isBeginnerFinalChallenge() {
 function getPhaseSettings() {
   const level = getCurrentLevel();
   const phaseProgress = (getPhaseInLevel() - 1) / (PHASES_PER_LEVEL - 1);
+  const isJumpChallenge = isBeginnerFinalChallenge();
+  const spawnFrequencyBoost = isJumpChallenge ? 0.9 : 1;
   return {
     ...level,
-    spawnMin: level.spawnMin - phaseProgress * level.spawnReduction,
-    spawnMax: level.spawnMax - phaseProgress * level.spawnReduction,
+    spawnMin: (level.spawnMin - phaseProgress * level.spawnReduction) * spawnFrequencyBoost,
+    spawnMax: (level.spawnMax - phaseProgress * level.spawnReduction) * spawnFrequencyBoost,
     heightMax: level.heightMax + phaseProgress * level.heightGrowth,
   };
 }
@@ -206,14 +208,14 @@ function updateCampaignDisplay() {
   campaignLevel.textContent = `LEVEL ${displayLevel + 1} · ${LEVELS[displayLevel].name}`;
   const isFinalChallenge = displayLevel === 0 && displayPhase === PHASES_PER_LEVEL;
   campaignPhase.textContent = isFinalChallenge
-    ? "FINAL CHALLENGE · UNLOCK LEVEL 2"
+    ? "JUMP CHALLENGE · UNLOCK LEVEL 2"
     : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
   campaignCount.textContent = `${String(Math.min(phaseIndex + 1, TOTAL_PHASES)).padStart(2, "0")} / ${TOTAL_PHASES}`;
   campaignTrack.setAttribute("aria-valuenow", String(totalProgress));
   campaignTrack.setAttribute(
     "aria-valuetext",
     isFinalChallenge
-      ? "Level 1 final challenge; complete it to unlock level 2"
+      ? "Level 1 jump challenge; complete it to unlock level 2"
       : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
   );
 
@@ -599,7 +601,7 @@ function jump() {
 function addObstacle() {
   const level = getPhaseSettings();
   const typeRoll = Math.random();
-  const barrierChance = isBeginnerFinalChallenge() ? 0.3 : 0.18;
+  const barrierChance = isBeginnerFinalChallenge() ? 0 : 0.18;
   const type = typeRoll < barrierChance
     ? "barrier"
     : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
@@ -726,7 +728,7 @@ function advancePhase() {
   phaseBanner = phaseIndex === PHASES_PER_LEVEL
     ? "LEVEL 2 UNLOCKED!"
     : isBeginnerFinalChallenge()
-      ? "BEGINNER FINAL CHALLENGE"
+      ? "JUMP CHALLENGE · BOXES & STONES"
       : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
   phaseBannerTimer = 1.8;
   spawnTimer = getPhaseSettings().spawnMin;
