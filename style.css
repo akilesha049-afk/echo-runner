@@ -112,6 +112,10 @@ button {
   color: #a9bad8;
 }
 
+.coin-value {
+  color: #ffd27a;
+}
+
 .score-divider {
   width: 1px;
   height: 30px;
@@ -449,6 +453,18 @@ canvas {
 
   .topbar {
     min-height: 68px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 0;
+  }
+
+  .scoreboard {
+    gap: 12px;
+    margin-left: auto;
+  }
+
+  .score-value {
+    font-size: 15px;
   }
 
   .game-content {

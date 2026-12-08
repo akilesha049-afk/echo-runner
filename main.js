@@ -12,6 +12,7 @@ const startButton = document.getElementById("start-button");
 const buttonLabel = document.getElementById("button-label");
 const jumpButton = document.getElementById("jump-button");
 const scoreElement = document.getElementById("score");
+const coinCountElement = document.getElementById("coin-count");
 const bestScoreElement = document.getElementById("best-score");
 const gameStatus = document.getElementById("game-status");
 const campaignLevel = document.getElementById("campaign-level");
@@ -132,8 +133,10 @@ let groundY = 0;
 let state = GAME_STATES.LOADING;
 let score = 0;
 let bestScore = 0;
+let coinsCollected = 0;
 let speed = LEVELS[0].speed;
 let spawnTimer = 0;
+let coinSpawnTimer = 0;
 let lastFrameTime = 0;
 let elapsed = 0;
 let distance = 0;
@@ -141,6 +144,7 @@ let phaseIndex = 0;
 let phaseBanner = "";
 let phaseBannerTimer = 0;
 let obstacles = [];
+let coins = [];
 const phaseSegments = [];
 
 function createCampaignSegments() {
@@ -226,6 +230,9 @@ function resizeCanvas() {
   }
   obstacles.forEach((obstacle) => {
     obstacle.y = groundY - obstacle.height;
+  });
+  coins.forEach((coin) => {
+    coin.y += groundY - previousGroundY;
   });
   draw();
 }
@@ -376,6 +383,22 @@ function drawObstacle(obstacle) {
   }
 }
 
+function drawCoin(coin) {
+  context.shadowColor = "rgba(255, 197, 78, 0.75)";
+  context.shadowBlur = 12;
+  context.fillStyle = "#ffc857";
+  context.beginPath();
+  context.arc(coin.x, coin.y, coin.radius, 0, Math.PI * 2);
+  context.fill();
+  context.shadowBlur = 0;
+
+  context.strokeStyle = "#fff0a8";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.ellipse(coin.x, coin.y, coin.radius * 0.38, coin.radius * 0.72, 0, 0, Math.PI * 2);
+  context.stroke();
+}
+
 function drawPhaseBanner() {
   if (phaseBannerTimer <= 0) return;
   const alpha = Math.min(1, phaseBannerTimer * 2);
@@ -398,6 +421,7 @@ function draw() {
   drawBackground();
   drawGround();
   obstacles.forEach(drawObstacle);
+  coins.forEach(drawCoin);
   drawPlayer();
   drawPhaseBanner();
 }
@@ -405,6 +429,11 @@ function draw() {
 function setScore(nextScore) {
   score = nextScore;
   scoreElement.textContent = String(score).padStart(5, "0");
+}
+
+function setCoinCount(nextCount) {
+  coinsCollected = nextCount;
+  coinCountElement.textContent = String(coinsCollected).padStart(3, "0");
 }
 
 function setState(nextState) {
@@ -450,6 +479,9 @@ function startRun() {
   phaseBanner = "LEVEL 1 · PHASE 1";
   phaseBannerTimer = 1.8;
   obstacles = [];
+  coins = [];
+  coinSpawnTimer = 1.2;
+  setCoinCount(0);
   PLAYER.y = groundY - PLAYER.height;
   PLAYER.velocityY = 0;
   PLAYER.grounded = true;
@@ -481,6 +513,19 @@ function addObstacle() {
   spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
 }
 
+function addCoins() {
+  const radius = 9;
+  const coinY = groundY - (64 + Math.random() * 18);
+  for (let index = 0; index < 3; index += 1) {
+    coins.push({
+      x: width + radius + index * 32,
+      y: coinY,
+      radius,
+    });
+  }
+  coinSpawnTimer = 2 + Math.random() * 1.1;
+}
+
 function intersects(player, obstacle) {
   const insetX = 7;
   const insetY = 5;
@@ -489,6 +534,15 @@ function intersects(player, obstacle) {
     player.x + player.width - insetX > obstacle.x &&
     player.y + insetY < obstacle.y + obstacle.height &&
     player.y + player.height > obstacle.y
+  );
+}
+
+function intersectsCoin(player, coin) {
+  return (
+    player.x < coin.x + coin.radius &&
+    player.x + player.width > coin.x - coin.radius &&
+    player.y < coin.y + coin.radius &&
+    player.y + player.height > coin.y - coin.radius
   );
 }
 
@@ -506,7 +560,7 @@ function endRun() {
   showOverlay(
     `LEVEL ${levelNumber} · PHASE ${phaseNumber} OF ${PHASES_PER_LEVEL}`,
     "Echo lost.",
-    `Score ${score}. You reached phase ${phaseNumber} of level ${levelNumber}. Give it another run.`,
+    `Score ${score} · Coins ${coinsCollected}. You reached phase ${phaseNumber} of level ${levelNumber}. Give it another run.`,
     "TRY AGAIN",
   );
 }
@@ -517,7 +571,7 @@ function finishCampaign() {
   showOverlay(
     "CAMPAIGN COMPLETE",
     "Echo mastered.",
-    `You cleared all ${TOTAL_PHASES} phases and scored ${score}. The runner is yours.`,
+    `You cleared all ${TOTAL_PHASES} phases, scored ${score}, and collected ${coinsCollected} coins.`,
     "PLAY AGAIN",
   );
 }
@@ -564,6 +618,17 @@ function update(delta) {
   spawnTimer -= delta;
   if (spawnTimer <= 0) addObstacle();
 
+  coinSpawnTimer -= delta;
+  if (coinSpawnTimer <= 0) addCoins();
+  for (const coin of coins) {
+    coin.x -= speed * delta;
+    if (intersectsCoin(PLAYER, coin)) {
+      setCoinCount(coinsCollected + 1);
+      coin.collected = true;
+    }
+  }
+  coins = coins.filter((coin) => !coin.collected && coin.x + coin.radius > 0);
+
   for (const obstacle of obstacles) {
     obstacle.x -= speed * delta;
     if (intersects(PLAYER, obstacle)) {
@@ -594,7 +659,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Your runner moves automatically. Press Space, ↑, or W to jump over blocks. On touch screens, tap JUMP.";
+  overlayCopy.textContent = "Your runner moves automatically. Press Space, ↑, or W to jump, grab coins, and clear blocks. On touch screens, tap JUMP.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }

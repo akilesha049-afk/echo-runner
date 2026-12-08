@@ -26,6 +26,11 @@
           </div>
           <div class="score-divider" aria-hidden="true"></div>
           <div class="score-item">
+            <span class="score-label">COINS</span>
+            <span class="score-value coin-value" id="coin-count">000</span>
+          </div>
+          <div class="score-divider" aria-hidden="true"></div>
+          <div class="score-item">
             <span class="score-label">BEST</span>
             <span class="score-value score-best" id="best-score">00000</span>
           </div>
@@ -73,8 +78,8 @@
                 <span class="overlay-kicker" id="overlay-kicker">SYSTEM ONLINE</span>
                 <h2 id="overlay-title">Ready to run?</h2>
                 <p id="overlay-copy">
-                  Your runner moves automatically. Press Space, ↑, or W to jump over blocks.
-                  On touch screens, tap JUMP.
+                  Your runner moves automatically. Press Space, ↑, or W to jump, grab coins,
+                  and clear blocks. On touch screens, tap JUMP.
                 </p>
                 <button class="primary-button" id="start-button" type="button" hidden>
                   <span id="button-label">START RUN</span>
@@ -97,7 +102,7 @@
               <span class="keycap">SPACE</span>
               <span class="keycap keycap-arrow">↑</span>
               <span class="keycap">W</span>
-              <span class="control-copy">JUMP · AVOID BLOCKS</span>
+              <span class="control-copy">JUMP · COINS</span>
             </p>
             <span class="game-status" id="game-status">LOADING GAME</span>
           </div>
