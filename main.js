@@ -20,6 +20,7 @@ const campaignLevel = document.getElementById("campaign-level");
 const campaignPhase = document.getElementById("campaign-phase");
 const campaignCount = document.getElementById("campaign-count");
 const campaignTrack = document.getElementById("campaign-track");
+const campaignMistakes = document.getElementById("campaign-mistakes");
 
 if (!context) {
   throw new Error("Echo Runner requires an HTML5 canvas 2D context.");
@@ -115,6 +116,8 @@ const LEVELS = [
 const PHASES_PER_LEVEL = 5;
 const TOTAL_PHASES = LEVELS.length * PHASES_PER_LEVEL;
 const PHASE_DISTANCE = 1600;
+const SURVIVAL_PHASE_DISTANCE = PHASE_DISTANCE * 8;
+const SURVIVAL_MAX_MISTAKES = 2;
 const PLAYER = {
   width: 38,
   height: 54,
@@ -148,6 +151,8 @@ let distance = 0;
 let phaseIndex = 0;
 let phaseBanner = "";
 let phaseBannerTimer = 0;
+let survivalMistakesRemaining = SURVIVAL_MAX_MISTAKES;
+let survivalInvulnerability = 0;
 let obstacles = [];
 let coins = [];
 let gaps = [];
@@ -183,6 +188,14 @@ function isBeginnerFinalChallenge() {
 
 function isHighSpeedChallenge() {
   return getLevelIndex() === LEVELS.length - 1 && getPhaseInLevel() === PHASES_PER_LEVEL;
+}
+
+function isSurvivalChallenge() {
+  return isHighSpeedChallenge();
+}
+
+function getCurrentPhaseDistance() {
+  return isSurvivalChallenge() ? SURVIVAL_PHASE_DISTANCE : PHASE_DISTANCE;
 }
 
 function isTrapZone() {
@@ -223,9 +236,12 @@ function updateCampaignDisplay() {
   const displayIndex = Math.min(phaseIndex, TOTAL_PHASES - 1);
   const displayLevel = Math.floor(displayIndex / PHASES_PER_LEVEL);
   const displayPhase = (displayIndex % PHASES_PER_LEVEL) + 1;
+  const isSurvivalFinal = displayLevel === LEVELS.length - 1 &&
+    displayPhase === PHASES_PER_LEVEL;
+  const phaseDistance = isSurvivalFinal ? SURVIVAL_PHASE_DISTANCE : PHASE_DISTANCE;
   const progressInPhase = phaseIndex >= TOTAL_PHASES
     ? 1
-    : Math.max(0, Math.min(1, (distance - phaseIndex * PHASE_DISTANCE) / PHASE_DISTANCE));
+    : Math.max(0, Math.min(1, (distance - phaseIndex * PHASE_DISTANCE) / phaseDistance));
   const totalProgress = phaseIndex >= TOTAL_PHASES
     ? TOTAL_PHASES * 100
     : phaseIndex * 100 + Math.floor(progressInPhase * 100);
@@ -239,20 +255,27 @@ function updateCampaignDisplay() {
   campaignPhase.textContent = isFinalChallenge
     ? "COMBO JUMP · UNLOCK LEVEL 2"
     : isHighSpeedFinal
-      ? "INSANE SPEED CHALLENGE"
+      ? "SURVIVAL · INSANE SPEED"
       : isExtremeFinal
         ? "ULTIMATE TRAP · DOUBLE DANGER"
         : isDarkModeFinal
           ? "DARK MODE CHALLENGE"
           : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
   campaignCount.textContent = `${String(Math.min(phaseIndex + 1, TOTAL_PHASES)).padStart(2, "0")} / ${TOTAL_PHASES}`;
+  campaignMistakes.hidden = !isSurvivalFinal;
+  campaignMistakes.textContent =
+    `MISTAKES ${survivalMistakesRemaining}/${SURVIVAL_MAX_MISTAKES}`;
+  campaignMistakes.setAttribute(
+    "aria-label",
+    `${survivalMistakesRemaining} of ${SURVIVAL_MAX_MISTAKES} Survival Challenge mistakes remaining`,
+  );
   campaignTrack.setAttribute("aria-valuenow", String(totalProgress));
   campaignTrack.setAttribute(
     "aria-valuetext",
     isFinalChallenge
       ? "Level 1 combo jump challenge; complete it to unlock level 2"
       : isHighSpeedFinal
-        ? "Level 4 insane speed challenge"
+        ? `Level 4 Survival Challenge, ${survivalMistakesRemaining} mistakes remaining`
         : isExtremeFinal
           ? "Level 3 double-danger challenge; complete it to unlock level 4"
           : isDarkModeFinal
@@ -374,6 +397,13 @@ function roundedRect(x, y, rectWidth, rectHeight, radius) {
 }
 
 function drawPlayer() {
+  if (
+    isSurvivalChallenge() &&
+    survivalInvulnerability > 0 &&
+    Math.floor(elapsed * 12) % 2 === 0
+  ) {
+    return;
+  }
   const bounce = PLAYER.grounded ? Math.sin(elapsed * 15) * 1.5 : 0;
   const x = PLAYER.x;
   const y = PLAYER.y + bounce;
@@ -499,7 +529,13 @@ function getObstacleY(obstacle) {
 }
 
 function getPlatformY(gap) {
-  return groundY - 18 + Math.sin(elapsed * 1.7 + gap.phase) * 6;
+  return groundY - 18 + Math.sin(elapsed * gap.platformSpeed + gap.phase) *
+    gap.platformAmplitude;
+}
+
+function getPlatformX(gap) {
+  return gap.x + gap.platformOffset +
+    Math.sin(elapsed * 2.1 + gap.phase) * gap.platformDrift;
 }
 
 function isPlatformVisible(gap) {
@@ -508,7 +544,7 @@ function isPlatformVisible(gap) {
 
 function drawMovingPlatform(gap) {
   if (!isPlatformVisible(gap)) return;
-  const platformX = gap.x + gap.platformOffset;
+  const platformX = getPlatformX(gap);
   const platformY = getPlatformY(gap);
   const warningAlpha = gap.disappearing && gap.platformTimer < 0.65
     ? 0.55 + Math.sin(elapsed * 18) * 0.45
@@ -638,6 +674,8 @@ function startRun() {
   setScore(0);
   distance = 0;
   elapsed = 0;
+  survivalMistakesRemaining = SURVIVAL_MAX_MISTAKES;
+  survivalInvulnerability = 0;
   phaseBanner = "LEVEL 1 · PHASE 1";
   phaseBannerTimer = 1.8;
   obstacles = [];
@@ -792,12 +830,13 @@ function addCoins() {
 function addGap() {
   const isDarkMode = hasLimitedVisibility();
   const isExtreme = isExtremeFinalChallenge();
+  const isSurvival = isSurvivalChallenge();
   const gapWidth = isDarkMode
     ? isExtreme ? 150 + Math.random() * 32 : 132 + Math.random() * 36
-    : 112 + Math.random() * 42;
+    : isSurvival ? 168 + Math.random() * 34 : 112 + Math.random() * 42;
   const platformWidth = isDarkMode
     ? isExtreme ? 40 + Math.random() * 8 : 42 + Math.random() * 12
-    : 64 + Math.random() * 20;
+    : isSurvival ? 76 + Math.random() * 16 : 64 + Math.random() * 20;
   const disappearing = isTrapZone();
   gaps.push({
     x: width + gapWidth,
@@ -807,18 +846,23 @@ function addGap() {
     phase: Math.random() * Math.PI * 2,
     disappearing,
     platformVisible: true,
+    platformAmplitude: isSurvival ? 15 : 6,
+    platformSpeed: isSurvival ? 2.6 : 1.7,
+    platformDrift: isSurvival ? 18 : 0,
     platformTimer: disappearing
       ? isExtreme ? 1.35 + Math.random() * 0.65 : 1.8 + Math.random() * 0.8
       : 0,
   });
   gapSpawnTimer = disappearing
     ? isExtreme ? 3.2 + Math.random() * 1.2 : 3.8 + Math.random() * 1.5
-    : isDarkMode ? 4.1 + Math.random() * 1.5 : 4.8 + Math.random() * 1.8;
+    : isSurvival
+      ? 2.6 + Math.random() * 0.9
+      : isDarkMode ? 4.1 + Math.random() * 1.5 : 4.8 + Math.random() * 1.8;
 }
 
 function isPlayerOverPlatform(gap) {
   if (!isPlatformVisible(gap)) return false;
-  const platformX = gap.x + gap.platformOffset;
+  const platformX = getPlatformX(gap);
   return PLAYER.x + PLAYER.width > platformX &&
     PLAYER.x < platformX + gap.platformWidth;
 }
@@ -877,12 +921,48 @@ function endRun() {
   updateBestScore();
   const levelNumber = getLevelIndex() + 1;
   const phaseNumber = getPhaseInLevel();
+  const endCopy = isSurvivalChallenge()
+    ? `You used all ${SURVIVAL_MAX_MISTAKES} mistakes in the Survival Challenge. Score ${score} · Coins ${coinsCollected}. Try again.`
+    : `Score ${score} · Coins ${coinsCollected}. You reached phase ${phaseNumber} of level ${levelNumber}. Give it another run.`;
   showOverlay(
     `LEVEL ${levelNumber} · PHASE ${phaseNumber} OF ${PHASES_PER_LEVEL}`,
     "Echo lost.",
-    `Score ${score} · Coins ${coinsCollected}. You reached phase ${phaseNumber} of level ${levelNumber}. Give it another run.`,
+    endCopy,
     "TRY AGAIN",
   );
+}
+
+function restoreAfterSurvivalMistake() {
+  PLAYER.y = groundY - PLAYER.height;
+  PLAYER.velocityY = 0;
+  PLAYER.grounded = true;
+  PLAYER.jumpsUsed = 0;
+  PLAYER.sliding = false;
+  PLAYER.platform = null;
+  slideHeld = false;
+  obstacles = obstacles.filter((obstacle) =>
+    obstacle.x > PLAYER.x + PLAYER.width + 180
+  );
+  gaps = gaps.filter((gap) => gap.x > PLAYER.x + PLAYER.width + 180);
+  survivalInvulnerability = 1.25;
+}
+
+function takeMistake() {
+  if (!isSurvivalChallenge()) {
+    endRun();
+    return;
+  }
+
+  survivalMistakesRemaining = Math.max(0, survivalMistakesRemaining - 1);
+  updateCampaignDisplay();
+  if (survivalMistakesRemaining === 0) {
+    endRun();
+    return;
+  }
+
+  phaseBanner = `MISTAKE · ${survivalMistakesRemaining} LEFT`;
+  phaseBannerTimer = 1.3;
+  restoreAfterSurvivalMistake();
 }
 
 function finishCampaign() {
@@ -912,7 +992,7 @@ function advancePhase() {
     : phaseIndex === PHASES_PER_LEVEL * 3
       ? "LEVEL 4 UNLOCKED!"
       : isHighSpeedChallenge()
-        ? "INSANE SPEED CHALLENGE"
+        ? "SURVIVAL · INSANE SPEED"
         : isExtremeFinalChallenge()
           ? "DOUBLE DANGER · JUMP + SLIDE"
           : isDarkModeChallenge()
@@ -933,12 +1013,13 @@ function update(delta) {
   const previousPlayerHeight = PLAYER.sliding ? PLAYER.slideHeight : PLAYER.height;
   elapsed += delta;
   phaseBannerTimer = Math.max(0, phaseBannerTimer - delta);
+  survivalInvulnerability = Math.max(0, survivalInvulnerability - delta);
   distance += speed * delta;
   score = Math.floor(distance / 10);
   scoreElement.textContent = String(score).padStart(5, "0");
 
   const level = getCurrentLevel();
-  speed += level.ramp * delta;
+  speed += level.ramp * (isSurvivalChallenge() ? 2 : 1) * delta;
 
   gapSpawnTimer -= delta;
   if (gapSpawnTimer <= 0) addGap();
@@ -992,7 +1073,11 @@ function update(delta) {
     }
 
     if (!PLAYER.grounded && playerBottom >= groundY && !hasGroundUnderPlayer()) {
-      endRun();
+      if (isSurvivalChallenge() && survivalInvulnerability > 0) {
+        restoreAfterSurvivalMistake();
+      } else {
+        takeMistake();
+      }
       return;
     }
   } else if (PLAYER.platform) {
@@ -1034,7 +1119,7 @@ function update(delta) {
     const previousObstacleY = obstacle.y;
     obstacle.x -= speed * obstacle.speedFactor * delta;
     obstacle.y = getObstacleY(obstacle);
-    if (intersectsSwept(
+    if (survivalInvulnerability <= 0 && intersectsSwept(
       PLAYER,
       obstacle,
       previousObstacleX,
@@ -1042,14 +1127,14 @@ function update(delta) {
       previousPlayerY,
       previousPlayerHeight,
     )) {
-      endRun();
+      takeMistake();
       return;
     }
   }
   obstacles = obstacles.filter((obstacle) => obstacle.x + obstacle.width > 0);
   gaps = gaps.filter((gap) => gap.x + gap.width > 0);
 
-  while (distance >= (phaseIndex + 1) * PHASE_DISTANCE) {
+  while (distance >= phaseIndex * PHASE_DISTANCE + getCurrentPhaseDistance()) {
     if (!advancePhase()) return;
   }
 
@@ -1070,7 +1155,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Ultimate Trap Zone, quick pairs combine jump hazards with moving overhead barriers; jump or double-jump, then slide at the right moment. Platforms are narrow and disappear. In Dark Mode, visibility is limited. Clear the Level 3 finale to unlock Level 4, then face rapid mixed obstacle groups in the Insane Speed Challenge. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
+  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Ultimate Trap Zone, quick pairs combine jump hazards with moving overhead barriers; jump or double-jump, then slide at the right moment. Platforms are narrow and disappear. In Dark Mode, visibility is limited. Clear the Level 3 finale to unlock Level 4, then survive the long Survival Challenge with rising speed, rapid mixed obstacles, moving platforms, and two mistakes allowed. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
