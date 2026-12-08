@@ -241,7 +241,8 @@ function resizeCanvas() {
   groundY = height * 0.79;
   PLAYER.x = Math.max(52, width * 0.13);
   if (PLAYER.grounded) {
-    PLAYER.y = groundY - (PLAYER.sliding ? PLAYER.slideHeight : PLAYER.height);
+    const surfaceY = PLAYER.platform ? getPlatformY(PLAYER.platform) : groundY;
+    PLAYER.y = surfaceY - (PLAYER.sliding ? PLAYER.slideHeight : PLAYER.height);
   } else {
     PLAYER.y += groundY - previousGroundY;
   }
@@ -562,6 +563,8 @@ function startRun() {
   phaseBannerTimer = 1.8;
   obstacles = [];
   coins = [];
+  gaps = [];
+  gapSpawnTimer = 3.8;
   coinSpawnTimer = 1.2;
   setCoinCount(0);
   PLAYER.y = groundY - PLAYER.height;
@@ -569,6 +572,7 @@ function startRun() {
   PLAYER.grounded = true;
   PLAYER.jumpsUsed = 0;
   PLAYER.sliding = false;
+  PLAYER.platform = null;
   slideHeld = false;
   applyPhaseDifficulty();
   spawnTimer = getPhaseSettings().spawnMin;
@@ -580,10 +584,15 @@ function startRun() {
 
 function jump() {
   if (state !== GAME_STATES.RUNNING || PLAYER.jumpsUsed >= 2) return;
+  if (PLAYER.grounded) {
+    const surfaceY = PLAYER.platform ? getPlatformY(PLAYER.platform) : groundY;
+    PLAYER.y = surfaceY - PLAYER.height;
+  }
   PLAYER.velocityY = PHYSICS.jumpVelocity;
   PLAYER.grounded = false;
   PLAYER.jumpsUsed += 1;
   PLAYER.sliding = false;
+  PLAYER.platform = null;
   slideHeld = false;
 }
 
@@ -626,6 +635,30 @@ function addCoins() {
   coinSpawnTimer = isBeginnerFinalChallenge()
     ? 1.5 + Math.random() * 0.7
     : 2 + Math.random() * 1.1;
+}
+
+function addGap() {
+  const gapWidth = 112 + Math.random() * 42;
+  const platformWidth = 64 + Math.random() * 20;
+  gaps.push({
+    x: width + gapWidth,
+    width: gapWidth,
+    platformWidth,
+    platformOffset: (gapWidth - platformWidth) / 2,
+    phase: Math.random() * Math.PI * 2,
+  });
+  gapSpawnTimer = 4.8 + Math.random() * 1.8;
+}
+
+function isPlayerOverPlatform(gap) {
+  const platformX = gap.x + gap.platformOffset;
+  return PLAYER.x + PLAYER.width > platformX &&
+    PLAYER.x < platformX + gap.platformWidth;
+}
+
+function hasGroundUnderPlayer() {
+  const playerCenter = PLAYER.x + PLAYER.width / 2;
+  return !gaps.some((gap) => playerCenter > gap.x && playerCenter < gap.x + gap.width);
 }
 
 function intersects(player, obstacle) {
@@ -712,20 +745,66 @@ function update(delta) {
   const level = getCurrentLevel();
   speed += level.ramp * delta;
 
+  gapSpawnTimer -= delta;
+  if (gapSpawnTimer <= 0) addGap();
+  gaps.forEach((gap) => {
+    gap.x -= speed * delta;
+  });
+
+  PLAYER.sliding = slideHeld && PLAYER.grounded;
   if (!PLAYER.grounded) {
+    const previousBottom = PLAYER.y + PLAYER.height;
     PLAYER.velocityY += PHYSICS.gravity * delta;
     PLAYER.y += PLAYER.velocityY * delta;
-    if (PLAYER.y + PLAYER.height >= groundY) {
+    const playerBottom = PLAYER.y + PLAYER.height;
+
+    for (const gap of gaps) {
+      const platformY = getPlatformY(gap);
+      if (
+        PLAYER.velocityY >= 0 &&
+        previousBottom <= platformY &&
+        playerBottom >= platformY &&
+        isPlayerOverPlatform(gap)
+      ) {
+        PLAYER.y = platformY - PLAYER.height;
+        PLAYER.velocityY = 0;
+        PLAYER.grounded = true;
+        PLAYER.platform = gap;
+        PLAYER.jumpsUsed = 0;
+        break;
+      }
+    }
+
+    if (!PLAYER.grounded && playerBottom >= groundY && hasGroundUnderPlayer()) {
       PLAYER.y = groundY - PLAYER.height;
       PLAYER.velocityY = 0;
       PLAYER.grounded = true;
+      PLAYER.platform = null;
       PLAYER.jumpsUsed = 0;
     }
+
+    if (!PLAYER.grounded && playerBottom >= groundY && !hasGroundUnderPlayer()) {
+      endRun();
+      return;
+    }
+  } else if (PLAYER.platform) {
+    if (isPlayerOverPlatform(PLAYER.platform)) {
+      PLAYER.y = getPlatformY(PLAYER.platform) -
+        (PLAYER.sliding ? PLAYER.slideHeight : PLAYER.height);
+    } else {
+      PLAYER.grounded = false;
+      PLAYER.platform = null;
+      PLAYER.velocityY = 0;
+    }
+  } else if (!hasGroundUnderPlayer()) {
+    PLAYER.grounded = false;
+    PLAYER.velocityY = 0;
   }
 
   PLAYER.sliding = slideHeld && PLAYER.grounded;
   if (PLAYER.grounded) {
-    PLAYER.y = groundY - (PLAYER.sliding ? PLAYER.slideHeight : PLAYER.height);
+    const surfaceY = PLAYER.platform ? getPlatformY(PLAYER.platform) : groundY;
+    PLAYER.y = surfaceY - (PLAYER.sliding ? PLAYER.slideHeight : PLAYER.height);
   }
 
   spawnTimer -= delta;
@@ -750,6 +829,7 @@ function update(delta) {
     }
   }
   obstacles = obstacles.filter((obstacle) => obstacle.x + obstacle.width > 0);
+  gaps = gaps.filter((gap) => gap.x + gap.width > 0);
 
   while (distance >= (phaseIndex + 1) * PHASE_DISTANCE) {
     if (!advancePhase()) return;
@@ -772,7 +852,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Press Space, ↑, or W to jump (twice for a double-jump). Hold ↓ to slide under overhead barriers. Collect coins and dodge obstacles; tap JUMP or hold SLIDE on touch screens.";
+  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Moving platforms can help. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
