@@ -169,6 +169,10 @@ function getCurrentLevel() {
   return LEVELS[getLevelIndex()];
 }
 
+function isBeginnerFinalChallenge() {
+  return getLevelIndex() === 0 && getPhaseInLevel() === PHASES_PER_LEVEL;
+}
+
 function getPhaseSettings() {
   const level = getCurrentLevel();
   const phaseProgress = (getPhaseInLevel() - 1) / (PHASES_PER_LEVEL - 1);
@@ -192,12 +196,17 @@ function updateCampaignDisplay() {
     : phaseIndex * 100 + Math.floor(progressInPhase * 100);
 
   campaignLevel.textContent = `LEVEL ${displayLevel + 1} · ${LEVELS[displayLevel].name}`;
-  campaignPhase.textContent = `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
+  const isFinalChallenge = displayLevel === 0 && displayPhase === PHASES_PER_LEVEL;
+  campaignPhase.textContent = isFinalChallenge
+    ? "FINAL CHALLENGE · UNLOCK LEVEL 2"
+    : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
   campaignCount.textContent = `${String(Math.min(phaseIndex + 1, TOTAL_PHASES)).padStart(2, "0")} / ${TOTAL_PHASES}`;
   campaignTrack.setAttribute("aria-valuenow", String(totalProgress));
   campaignTrack.setAttribute(
     "aria-valuetext",
-    `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
+    isFinalChallenge
+      ? "Level 1 final challenge; complete it to unlock level 2"
+      : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
   );
 
   phaseSegments.forEach((segment, index) => {
@@ -461,6 +470,7 @@ function showOverlay(kicker, title, copy, actionLabel) {
 function applyPhaseDifficulty() {
   const level = getCurrentLevel();
   speed = level.speed + (getPhaseInLevel() - 1) * level.phaseSpeed;
+  if (isBeginnerFinalChallenge()) speed += 24;
 }
 
 function startRun() {
@@ -509,7 +519,9 @@ function addObstacle() {
     width: obstacleWidth,
     height: obstacleHeight,
     type: Math.random() < 0.5 ? "box" : "stone",
-    speedFactor: Math.random() < 0.5 ? 0.78 : 1,
+    speedFactor: isBeginnerFinalChallenge()
+      ? 0.78
+      : Math.random() < 0.5 ? 0.78 : 1,
   });
   spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
 }
@@ -524,7 +536,9 @@ function addCoins() {
       radius,
     });
   }
-  coinSpawnTimer = 2 + Math.random() * 1.1;
+  coinSpawnTimer = isBeginnerFinalChallenge()
+    ? 1.5 + Math.random() * 0.7
+    : 2 + Math.random() * 1.1;
 }
 
 function intersects(player, obstacle) {
@@ -588,7 +602,11 @@ function advancePhase() {
   applyPhaseDifficulty();
   const levelNumber = getLevelIndex() + 1;
   const phaseNumber = getPhaseInLevel();
-  phaseBanner = `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
+  phaseBanner = phaseIndex === PHASES_PER_LEVEL
+    ? "LEVEL 2 UNLOCKED!"
+    : isBeginnerFinalChallenge()
+      ? "BEGINNER FINAL CHALLENGE"
+      : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
   phaseBannerTimer = 1.8;
   spawnTimer = getPhaseSettings().spawnMin;
   updateCampaignDisplay();
