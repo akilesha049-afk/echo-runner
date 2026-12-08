@@ -37,12 +37,12 @@ const LEVELS = [
     speed: 320,
     phaseSpeed: 13,
     ramp: 3,
-    spawnMin: 1.35,
-    spawnMax: 1.8,
+    spawnMin: 1.5,
+    spawnMax: 1.95,
     spawnReduction: 0.08,
-    heightMin: 25,
-    heightMax: 40,
-    heightGrowth: 4,
+    heightMin: 22,
+    heightMax: 34,
+    heightGrowth: 3,
     widthMin: 20,
     widthMax: 32,
     skyTop: "#0b1c3c",
@@ -56,12 +56,12 @@ const LEVELS = [
     speed: 400,
     phaseSpeed: 17,
     ramp: 3.5,
-    spawnMin: 1.1,
-    spawnMax: 1.48,
+    spawnMin: 1.25,
+    spawnMax: 1.63,
     spawnReduction: 0.09,
-    heightMin: 30,
-    heightMax: 46,
-    heightGrowth: 5,
+    heightMin: 25,
+    heightMax: 37,
+    heightGrowth: 3,
     widthMin: 22,
     widthMax: 35,
     skyTop: "#11193f",
@@ -75,12 +75,12 @@ const LEVELS = [
     speed: 500,
     phaseSpeed: 20,
     ramp: 4.5,
-    spawnMin: 0.94,
-    spawnMax: 1.22,
+    spawnMin: 1.09,
+    spawnMax: 1.37,
     spawnReduction: 0.08,
-    heightMin: 34,
-    heightMax: 50,
-    heightGrowth: 6,
+    heightMin: 28,
+    heightMax: 40,
+    heightGrowth: 3,
     widthMin: 24,
     widthMax: 38,
     skyTop: "#19223e",
@@ -94,12 +94,12 @@ const LEVELS = [
     speed: 650,
     phaseSpeed: 24,
     ramp: 6,
-    spawnMin: 0.84,
-    spawnMax: 1.04,
+    spawnMin: 0.99,
+    spawnMax: 1.19,
     spawnReduction: 0.07,
-    heightMin: 38,
-    heightMax: 54,
-    heightGrowth: 7,
+    heightMin: 30,
+    heightMax: 42,
+    heightGrowth: 3,
     widthMin: 27,
     widthMax: 42,
     skyTop: "#271637",
@@ -332,22 +332,48 @@ function drawPlayer() {
 
 function drawObstacle(obstacle) {
   const level = getCurrentLevel();
-  context.shadowColor = level.obstacle;
+  const isStone = obstacle.type === "stone";
+  context.shadowColor = isStone ? "rgba(195, 211, 235, 0.6)" : level.obstacle;
   context.shadowBlur = 14;
-  context.fillStyle = level.obstacle;
-  roundedRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height, 5);
+  context.fillStyle = isStone ? "#8797ad" : level.obstacle;
+  if (isStone) {
+    context.beginPath();
+    context.moveTo(obstacle.x + obstacle.width * 0.12, obstacle.y + obstacle.height * 0.72);
+    context.quadraticCurveTo(obstacle.x, obstacle.y + obstacle.height * 0.42, obstacle.x + obstacle.width * 0.3, obstacle.y + obstacle.height * 0.2);
+    context.lineTo(obstacle.x + obstacle.width * 0.62, obstacle.y + obstacle.height * 0.08);
+    context.quadraticCurveTo(obstacle.x + obstacle.width, obstacle.y + obstacle.height * 0.26, obstacle.x + obstacle.width * 0.9, obstacle.y + obstacle.height * 0.7);
+    context.lineTo(obstacle.x + obstacle.width * 0.72, obstacle.y + obstacle.height * 0.92);
+    context.lineTo(obstacle.x + obstacle.width * 0.28, obstacle.y + obstacle.height * 0.88);
+    context.closePath();
+  } else {
+    roundedRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height, 4);
+  }
   context.fill();
   context.shadowBlur = 0;
 
-  context.fillStyle = level.obstacleHighlight;
-  context.fillRect(obstacle.x + 5, obstacle.y + 7, Math.max(2, obstacle.width - 10), 3);
-  context.fillStyle = "rgba(40, 16, 55, 0.45)";
-  context.fillRect(
-    obstacle.x + 6,
-    obstacle.y + obstacle.height - 11,
-    Math.max(2, obstacle.width - 12),
-    4,
-  );
+  if (isStone) {
+    context.fillStyle = "#c5d0df";
+    context.beginPath();
+    context.ellipse(
+      obstacle.x + obstacle.width * 0.43,
+      obstacle.y + obstacle.height * 0.37,
+      obstacle.width * 0.16,
+      obstacle.height * 0.11,
+      -0.4,
+      0,
+      Math.PI * 2,
+    );
+    context.fill();
+  } else {
+    context.strokeStyle = "rgba(255, 255, 255, 0.62)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(obstacle.x + 5, obstacle.y + 5);
+    context.lineTo(obstacle.x + obstacle.width - 5, obstacle.y + obstacle.height - 5);
+    context.moveTo(obstacle.x + obstacle.width - 5, obstacle.y + 5);
+    context.lineTo(obstacle.x + 5, obstacle.y + obstacle.height - 5);
+    context.stroke();
+  }
 }
 
 function drawPhaseBanner() {
@@ -450,6 +476,7 @@ function addObstacle() {
     y: groundY - obstacleHeight,
     width: obstacleWidth,
     height: obstacleHeight,
+    type: Math.random() < 0.5 ? "box" : "stone",
   });
   spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
 }
