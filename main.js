@@ -121,6 +121,7 @@ const PLAYER = {
   y: 0,
   velocityY: 0,
   grounded: true,
+  jumpsUsed: 0,
 };
 const PHYSICS = {
   gravity: 1900,
@@ -495,6 +496,7 @@ function startRun() {
   PLAYER.y = groundY - PLAYER.height;
   PLAYER.velocityY = 0;
   PLAYER.grounded = true;
+  PLAYER.jumpsUsed = 0;
   applyPhaseDifficulty();
   spawnTimer = getPhaseSettings().spawnMin;
   updateCampaignDisplay();
@@ -504,9 +506,10 @@ function startRun() {
 }
 
 function jump() {
-  if (state !== GAME_STATES.RUNNING || !PLAYER.grounded) return;
+  if (state !== GAME_STATES.RUNNING || PLAYER.jumpsUsed >= 2) return;
   PLAYER.velocityY = PHYSICS.jumpVelocity;
   PLAYER.grounded = false;
+  PLAYER.jumpsUsed += 1;
 }
 
 function addObstacle() {
@@ -631,6 +634,7 @@ function update(delta) {
       PLAYER.y = groundY - PLAYER.height;
       PLAYER.velocityY = 0;
       PLAYER.grounded = true;
+      PLAYER.jumpsUsed = 0;
     }
   }
 
@@ -678,7 +682,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Watch obstacles as they move closer. Press Space, ↑, or W at the right moment to jump and collect coins. On touch screens, tap JUMP.";
+  overlayCopy.textContent = "Watch obstacles as they move closer. Press Space, ↑, or W to jump; press twice before landing to double-jump. Collect coins as you dodge. Tap JUMP on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
