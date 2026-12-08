@@ -21,6 +21,7 @@ const campaignPhase = document.getElementById("campaign-phase");
 const campaignCount = document.getElementById("campaign-count");
 const campaignTrack = document.getElementById("campaign-track");
 const campaignMistakes = document.getElementById("campaign-mistakes");
+const campaignBoss = document.getElementById("campaign-boss");
 
 if (!context) {
   throw new Error("Echo Runner requires an HTML5 canvas 2D context.");
@@ -114,10 +115,43 @@ const LEVELS = [
 ];
 
 const PHASES_PER_LEVEL = 5;
-const TOTAL_PHASES = LEVELS.length * PHASES_PER_LEVEL;
+const CAMPAIGN_PHASES = LEVELS.length * PHASES_PER_LEVEL;
+const TOTAL_PHASES = CAMPAIGN_PHASES + 1;
 const PHASE_DISTANCE = 1600;
 const SURVIVAL_PHASE_DISTANCE = PHASE_DISTANCE * 8;
 const SURVIVAL_MAX_MISTAKES = 2;
+const BOSS_MAX_HEALTH = 5;
+const BOSS_ATTACK_PATTERNS = [
+  {
+    label: "GROUND SLAM · JUMP",
+    hazards: [{ type: "stone", height: 48, width: 44, offset: 0 }],
+  },
+  {
+    label: "SKY SWEEP · SLIDE",
+    hazards: [{ type: "barrier", height: 16, width: 92, offset: 0 }],
+  },
+  {
+    label: "TWIN FANGS · DOUBLE JUMP + SLIDE",
+    hazards: [
+      { type: "stone", height: 132, width: 42, offset: 0 },
+      { type: "barrier", height: 16, width: 92, offset: 900 },
+    ],
+  },
+  {
+    label: "CROSS STRIKE · SLIDE + JUMP",
+    hazards: [
+      { type: "barrier", height: 16, width: 92, offset: 0 },
+      { type: "box", height: 42, width: 40, offset: 900 },
+    ],
+  },
+  {
+    label: "RISING CLAW · DOUBLE JUMP",
+    hazards: [
+      { type: "box", height: 132, width: 42, offset: 0 },
+      { type: "stone", height: 48, width: 44, offset: 900 },
+    ],
+  },
+];
 const PLAYER = {
   width: 38,
   height: 54,
@@ -153,6 +187,7 @@ let phaseBanner = "";
 let phaseBannerTimer = 0;
 let survivalMistakesRemaining = SURVIVAL_MAX_MISTAKES;
 let survivalInvulnerability = 0;
+let boss = null;
 let obstacles = [];
 let coins = [];
 let gaps = [];
@@ -175,6 +210,7 @@ function getLevelIndex() {
 }
 
 function getPhaseInLevel() {
+  if (isBossChallenge()) return PHASES_PER_LEVEL;
   return Math.min((phaseIndex % PHASES_PER_LEVEL) + 1, PHASES_PER_LEVEL);
 }
 
@@ -187,11 +223,15 @@ function isBeginnerFinalChallenge() {
 }
 
 function isHighSpeedChallenge() {
-  return getLevelIndex() === LEVELS.length - 1 && getPhaseInLevel() === PHASES_PER_LEVEL;
+  return phaseIndex === CAMPAIGN_PHASES - 1;
 }
 
 function isSurvivalChallenge() {
   return isHighSpeedChallenge();
+}
+
+function isBossChallenge() {
+  return phaseIndex === CAMPAIGN_PHASES;
 }
 
 function getCurrentPhaseDistance() {
@@ -234,19 +274,28 @@ function getPhaseSettings() {
 
 function updateCampaignDisplay() {
   const displayIndex = Math.min(phaseIndex, TOTAL_PHASES - 1);
-  const displayLevel = Math.floor(displayIndex / PHASES_PER_LEVEL);
-  const displayPhase = (displayIndex % PHASES_PER_LEVEL) + 1;
+  const isBossFinal = displayIndex === CAMPAIGN_PHASES;
+  const displayLevel = isBossFinal
+    ? LEVELS.length - 1
+    : Math.floor(displayIndex / PHASES_PER_LEVEL);
+  const displayPhase = isBossFinal
+    ? PHASES_PER_LEVEL
+    : (displayIndex % PHASES_PER_LEVEL) + 1;
   const isSurvivalFinal = displayLevel === LEVELS.length - 1 &&
-    displayPhase === PHASES_PER_LEVEL;
+    displayPhase === PHASES_PER_LEVEL &&
+    displayIndex === CAMPAIGN_PHASES - 1;
   const phaseDistance = isSurvivalFinal ? SURVIVAL_PHASE_DISTANCE : PHASE_DISTANCE;
   const progressInPhase = phaseIndex >= TOTAL_PHASES
     ? 1
-    : Math.max(0, Math.min(1, (distance - phaseIndex * PHASE_DISTANCE) / phaseDistance));
+    : isBossFinal
+      ? boss ? 1 - boss.health / boss.maxHealth : 0
+      : Math.max(0, Math.min(1, (distance - phaseIndex * PHASE_DISTANCE) / phaseDistance));
   const totalProgress = phaseIndex >= TOTAL_PHASES
     ? TOTAL_PHASES * 100
     : phaseIndex * 100 + Math.floor(progressInPhase * 100);
   const isHighSpeedFinal = displayLevel === LEVELS.length - 1 &&
-    displayPhase === PHASES_PER_LEVEL;
+    displayPhase === PHASES_PER_LEVEL &&
+    displayIndex === CAMPAIGN_PHASES - 1;
   const isExtremeFinal = displayLevel === 2 && displayPhase === PHASES_PER_LEVEL;
   const isDarkModeFinal = displayLevel === 1 && displayPhase === PHASES_PER_LEVEL;
 
@@ -254,7 +303,9 @@ function updateCampaignDisplay() {
   const isFinalChallenge = displayLevel === 0 && displayPhase === PHASES_PER_LEVEL;
   campaignPhase.textContent = isFinalChallenge
     ? "COMBO JUMP · UNLOCK LEVEL 2"
-    : isHighSpeedFinal
+    : isBossFinal
+      ? "FINAL BOSS · DODGE TO STRIKE"
+      : isHighSpeedFinal
       ? "SURVIVAL · INSANE SPEED"
       : isExtremeFinal
         ? "ULTIMATE TRAP · DOUBLE DANGER"
@@ -262,17 +313,25 @@ function updateCampaignDisplay() {
           ? "DARK MODE CHALLENGE"
           : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
   campaignCount.textContent = `${String(Math.min(phaseIndex + 1, TOTAL_PHASES)).padStart(2, "0")} / ${TOTAL_PHASES}`;
-  campaignMistakes.hidden = !isSurvivalFinal;
+  campaignMistakes.hidden = !isSurvivalFinal && !isBossFinal;
   campaignMistakes.textContent =
     `MISTAKES ${survivalMistakesRemaining}/${SURVIVAL_MAX_MISTAKES}`;
   campaignMistakes.setAttribute(
     "aria-label",
     `${survivalMistakesRemaining} of ${SURVIVAL_MAX_MISTAKES} Survival Challenge mistakes remaining`,
   );
+  campaignBoss.hidden = !isBossFinal;
+  campaignBoss.textContent = `BOSS ${boss ? boss.health : BOSS_MAX_HEALTH}/${BOSS_MAX_HEALTH}`;
+  campaignBoss.setAttribute(
+    "aria-label",
+    `Final boss health ${boss ? boss.health : BOSS_MAX_HEALTH} of ${BOSS_MAX_HEALTH}`,
+  );
   campaignTrack.setAttribute("aria-valuenow", String(totalProgress));
   campaignTrack.setAttribute(
     "aria-valuetext",
-    isFinalChallenge
+    isBossFinal
+      ? `Final boss health ${boss ? boss.health : BOSS_MAX_HEALTH} of ${BOSS_MAX_HEALTH}`
+      : isFinalChallenge
       ? "Level 1 combo jump challenge; complete it to unlock level 2"
       : isHighSpeedFinal
         ? `Level 4 Survival Challenge, ${survivalMistakesRemaining} mistakes remaining`
@@ -578,6 +637,49 @@ function drawCoin(coin) {
   context.stroke();
 }
 
+function drawBoss() {
+  if (!boss) return;
+  const flash = boss.vulnerableTimer > 0;
+  context.save();
+  context.translate(boss.x, boss.y);
+  context.shadowColor = flash ? "#fff0a8" : "#ff365f";
+  context.shadowBlur = flash ? 28 : 20;
+  context.fillStyle = flash ? "#ffd27a" : "#9f204b";
+  context.beginPath();
+  context.ellipse(52, 72, 53, 65, 0, 0, Math.PI * 2);
+  context.fill();
+  context.shadowBlur = 0;
+
+  context.fillStyle = flash ? "#fff0a8" : "#e83c67";
+  context.beginPath();
+  context.moveTo(14, 30);
+  context.lineTo(1, 0);
+  context.lineTo(33, 18);
+  context.closePath();
+  context.moveTo(88, 30);
+  context.lineTo(103, 0);
+  context.lineTo(72, 18);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#fff0a8";
+  context.beginPath();
+  context.ellipse(34, 57, 8, 12, 0, 0, Math.PI * 2);
+  context.ellipse(70, 57, 8, 12, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#29152e";
+  context.fillRect(32, 54, 4, 9);
+  context.fillRect(68, 54, 4, 9);
+  context.fillStyle = "#ffd7df";
+  context.beginPath();
+  context.moveTo(39, 91);
+  context.lineTo(65, 91);
+  context.lineTo(52, 104);
+  context.closePath();
+  context.fill();
+  context.restore();
+}
+
 function drawLimitedVisibility() {
   if (!hasLimitedVisibility()) return;
   const centerX = PLAYER.x + PLAYER.width / 2;
@@ -614,6 +716,7 @@ function draw() {
   drawBackground();
   drawGround();
   gaps.forEach(drawMovingPlatform);
+  drawBoss();
   obstacles.forEach(drawObstacle);
   coins.forEach(drawCoin);
   drawLimitedVisibility();
@@ -636,7 +739,9 @@ function setState(nextState) {
   const statusLabels = {
     [GAME_STATES.LOADING]: "LOADING GAME",
     [GAME_STATES.READY]: "READY WHEN YOU ARE",
-    [GAME_STATES.RUNNING]: `LEVEL ${getLevelIndex() + 1} · PHASE ${getPhaseInLevel()} / ${PHASES_PER_LEVEL}`,
+    [GAME_STATES.RUNNING]: isBossChallenge()
+      ? "FINAL BOSS"
+      : `LEVEL ${getLevelIndex() + 1} · PHASE ${getPhaseInLevel()} / ${PHASES_PER_LEVEL}`,
     [GAME_STATES.OVER]: "RUN COMPLETE",
     [GAME_STATES.COMPLETE]: "CAMPAIGN CLEARED",
   };
