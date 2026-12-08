@@ -241,7 +241,7 @@ function updateCampaignDisplay() {
     : isHighSpeedFinal
       ? "INSANE SPEED CHALLENGE"
       : isExtremeFinal
-        ? "ULTIMATE TRAP ZONE"
+        ? "ULTIMATE TRAP · DOUBLE DANGER"
         : isDarkModeFinal
           ? "DARK MODE CHALLENGE"
           : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
@@ -254,7 +254,7 @@ function updateCampaignDisplay() {
       : isHighSpeedFinal
         ? "Level 4 insane speed challenge"
         : isExtremeFinal
-          ? "Level 3 ultimate trap zone; complete it to unlock level 4"
+          ? "Level 3 double-danger challenge; complete it to unlock level 4"
           : isDarkModeFinal
             ? "Level 2 dark mode challenge"
             : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
@@ -684,18 +684,14 @@ function addObstacle() {
   const barrierChance = isJumpChallenge ? 0 : isTrap ? 0.38 : 0.18;
   let obstacleCount = 1;
   if (isExtreme) {
-    obstacleCount = Math.random() < 0.25 ? 3 : 2;
-  } else if (isJumpChallenge && Math.random() < 0.65) {
     obstacleCount = 2;
-  } else if (isTrap && Math.random() < 0.45) {
+  } else if (isJumpChallenge && Math.random() < 0.65) {
     obstacleCount = 2;
   } else if (isHighSpeedChallenge()) {
     obstacleCount = Math.random() < 0.25 ? 3 : 2;
   }
   const extremePattern = isExtreme
-    ? obstacleCount === 3
-      ? ["box", "barrier", "stone"]
-      : Math.random() < 0.5 ? ["barrier", "box"] : ["stone", "barrier"]
+    ? Math.random() < 0.5 ? ["barrier", "box"] : ["stone", "barrier"]
     : null;
   if (extremePattern && Math.random() < 0.5) extremePattern.reverse();
   const highSpeedPattern = isHighSpeedChallenge()
@@ -725,11 +721,11 @@ function addObstacle() {
       ? extremePattern[index]
       : highSpeedPattern
         ? highSpeedPattern[index]
-      : isLargeJumpObstacle
-        ? typeRoll < 0.5 ? "box" : "stone"
-        : typeRoll < barrierChance
-          ? "barrier"
-          : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
+        : isLargeJumpObstacle
+          ? typeRoll < 0.5 ? "box" : "stone"
+          : typeRoll < barrierChance
+            ? "barrier"
+            : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
     const obstacleHeight = type === "barrier"
       ? 16
       : isLargeJumpObstacle
@@ -771,7 +767,7 @@ function addObstacle() {
     const groupGap = isHighSpeedChallenge()
       ? 84 + Math.random() * 32
       : isExtreme
-        ? 72 + Math.random() * 32
+        ? 90 + Math.random() * 36
         : isJumpChallenge || isTrap ? 34 + Math.random() * 18 : 0;
     nextObstacleX = obstacleX + obstacleWidth + groupGap;
   }
@@ -918,7 +914,7 @@ function advancePhase() {
       : isHighSpeedChallenge()
         ? "INSANE SPEED CHALLENGE"
         : isExtremeFinalChallenge()
-          ? "ULTIMATE TRAP ZONE"
+          ? "DOUBLE DANGER · JUMP + SLIDE"
           : isDarkModeChallenge()
             ? "DARK MODE CHALLENGE"
             : isBeginnerFinalChallenge()
@@ -1074,7 +1070,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Ultimate Trap Zone, time jumps across narrow, disappearing platforms and slide under moving overhead barriers. Clear it to unlock Level 4, then face rapid mixed obstacle groups in the Insane Speed Challenge. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
+  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Ultimate Trap Zone, quick pairs combine jump hazards with moving overhead barriers; jump or double-jump, then slide at the right moment. Platforms are narrow and disappear. In Dark Mode, visibility is limited. Clear the Level 3 finale to unlock Level 4, then face rapid mixed obstacle groups in the Insane Speed Challenge. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
