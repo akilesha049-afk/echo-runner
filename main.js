@@ -215,7 +215,7 @@ function updateCampaignDisplay() {
   campaignLevel.textContent = `LEVEL ${displayLevel + 1} · ${LEVELS[displayLevel].name}`;
   const isFinalChallenge = displayLevel === 0 && displayPhase === PHASES_PER_LEVEL;
   campaignPhase.textContent = isFinalChallenge
-    ? "JUMP CHALLENGE · UNLOCK LEVEL 2"
+    ? "COMBO JUMP · UNLOCK LEVEL 2"
     : isHighSpeedFinal
       ? "HIGH-SPEED CHALLENGE"
       : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
@@ -224,7 +224,7 @@ function updateCampaignDisplay() {
   campaignTrack.setAttribute(
     "aria-valuetext",
     isFinalChallenge
-      ? "Level 1 jump challenge; complete it to unlock level 2"
+      ? "Level 1 combo jump challenge; complete it to unlock level 2"
       : isHighSpeedFinal
         ? "Level 4 high-speed challenge"
         : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
@@ -612,20 +612,36 @@ function jump() {
 
 function addObstacle() {
   const level = getPhaseSettings();
-  const barrierChance = isBeginnerFinalChallenge() ? 0 : 0.18;
-  const obstacleCount = isHighSpeedChallenge() && Math.random() < 0.6 ? 2 : 1;
+  const isJumpChallenge = isBeginnerFinalChallenge();
+  const barrierChance = isJumpChallenge ? 0 : 0.18;
+  let obstacleCount = 1;
+  if (isJumpChallenge && Math.random() < 0.65) {
+    obstacleCount = 2;
+  } else if (isHighSpeedChallenge() && Math.random() < 0.6) {
+    obstacleCount = 2;
+  }
+  const largeObstacleIndex = isJumpChallenge && obstacleCount === 2
+    ? Math.floor(Math.random() * 2)
+    : -1;
   let nextObstacleX = width;
   for (let index = 0; index < obstacleCount; index += 1) {
     const typeRoll = Math.random();
     const type = typeRoll < barrierChance
       ? "barrier"
       : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
+    const isLargeJumpObstacle = index === largeObstacleIndex;
     const obstacleHeight = type === "barrier"
       ? 16
-      : level.heightMin + Math.random() * (level.heightMax - level.heightMin);
+      : isLargeJumpObstacle
+        ? 132 + Math.random() * 12
+        : isJumpChallenge
+          ? 24 + Math.random() * 12
+          : level.heightMin + Math.random() * (level.heightMax - level.heightMin);
     const obstacleWidth = type === "barrier"
       ? 70 + Math.random() * 25
-      : level.widthMin + Math.random() * (level.widthMax - level.widthMin);
+      : isLargeJumpObstacle
+        ? 32 + Math.random() * 10
+        : level.widthMin + Math.random() * (level.widthMax - level.widthMin);
     const obstacleX = nextObstacleX + obstacleWidth;
     obstacles.push({
       x: obstacleX,
@@ -638,7 +654,7 @@ function addObstacle() {
         : Math.random() < 0.5 ? 0.78 : 1,
     });
     nextObstacleX = obstacleX + obstacleWidth +
-      (isHighSpeedChallenge() ? 34 + Math.random() * 18 : 0);
+      (isJumpChallenge || isHighSpeedChallenge() ? 34 + Math.random() * 18 : 0);
   }
   spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
 }
@@ -749,7 +765,7 @@ function advancePhase() {
     : isHighSpeedChallenge()
       ? "HIGH-SPEED CHALLENGE"
       : isBeginnerFinalChallenge()
-        ? "JUMP CHALLENGE · BOXES & STONES"
+      ? "COMBO JUMP · NORMAL + DOUBLE"
         : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
   phaseBannerTimer = 1.8;
   spawnTimer = getPhaseSettings().spawnMin;
@@ -875,7 +891,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Moving platforms can help. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
+  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
