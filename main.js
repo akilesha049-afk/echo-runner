@@ -509,6 +509,7 @@ function addObstacle() {
     width: obstacleWidth,
     height: obstacleHeight,
     type: Math.random() < 0.5 ? "box" : "stone",
+    speedFactor: Math.random() < 0.5 ? 0.78 : 1,
   });
   spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
 }
@@ -630,7 +631,7 @@ function update(delta) {
   coins = coins.filter((coin) => !coin.collected && coin.x + coin.radius > 0);
 
   for (const obstacle of obstacles) {
-    obstacle.x -= speed * delta;
+    obstacle.x -= speed * obstacle.speedFactor * delta;
     if (intersects(PLAYER, obstacle)) {
       endRun();
       return;
@@ -659,7 +660,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Your runner moves automatically. Press Space, ↑, or W to jump, grab coins, and clear blocks. On touch screens, tap JUMP.";
+  overlayCopy.textContent = "Watch obstacles as they move closer. Press Space, ↑, or W at the right moment to jump and collect coins. On touch screens, tap JUMP.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
