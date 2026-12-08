@@ -567,7 +567,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Press Space, ↑, or W to jump over the blocks. On touch screens, tap JUMP.";
+  overlayCopy.textContent = "Your runner moves automatically. Press Space, ↑, or W to jump over blocks. On touch screens, tap JUMP.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
