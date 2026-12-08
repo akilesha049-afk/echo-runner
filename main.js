@@ -189,6 +189,10 @@ function isTrapZone() {
   return getLevelIndex() === 2 && getPhaseInLevel() === PHASES_PER_LEVEL;
 }
 
+function isDarkModeChallenge() {
+  return getLevelIndex() === 1 && getPhaseInLevel() === PHASES_PER_LEVEL;
+}
+
 function getPhaseSettings() {
   const level = getCurrentLevel();
   const phaseProgress = (getPhaseInLevel() - 1) / (PHASES_PER_LEVEL - 1);
@@ -196,7 +200,9 @@ function getPhaseSettings() {
     ? 0.8
     : isBeginnerFinalChallenge()
       ? 0.9
-      : isTrapZone() ? 0.82 : 1;
+      : isTrapZone()
+        ? 0.82
+        : isDarkModeChallenge() ? 0.9 : 1;
   return {
     ...level,
     spawnMin: (level.spawnMin - phaseProgress * level.spawnReduction) * spawnFrequencyBoost,
@@ -218,6 +224,7 @@ function updateCampaignDisplay() {
   const isHighSpeedFinal = displayLevel === LEVELS.length - 1 &&
     displayPhase === PHASES_PER_LEVEL;
   const isTrapZoneFinal = displayLevel === 2 && displayPhase === PHASES_PER_LEVEL;
+  const isDarkModeFinal = displayLevel === 1 && displayPhase === PHASES_PER_LEVEL;
 
   campaignLevel.textContent = `LEVEL ${displayLevel + 1} · ${LEVELS[displayLevel].name}`;
   const isFinalChallenge = displayLevel === 0 && displayPhase === PHASES_PER_LEVEL;
@@ -227,7 +234,9 @@ function updateCampaignDisplay() {
       ? "HIGH-SPEED CHALLENGE"
       : isTrapZoneFinal
         ? "TRAP ZONE"
-        : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
+        : isDarkModeFinal
+          ? "DARK MODE CHALLENGE"
+          : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
   campaignCount.textContent = `${String(Math.min(phaseIndex + 1, TOTAL_PHASES)).padStart(2, "0")} / ${TOTAL_PHASES}`;
   campaignTrack.setAttribute("aria-valuenow", String(totalProgress));
   campaignTrack.setAttribute(
@@ -238,7 +247,9 @@ function updateCampaignDisplay() {
         ? "Level 4 high-speed challenge"
         : isTrapZoneFinal
           ? "Level 3 trap zone"
-          : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
+          : isDarkModeFinal
+            ? "Level 2 dark mode challenge"
+            : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
   );
 
   phaseSegments.forEach((segment, index) => {
@@ -473,8 +484,10 @@ function drawObstacle(obstacle) {
 }
 
 function getObstacleY(obstacle) {
-  return obstacle.baseY +
-    Math.sin(elapsed * obstacle.motionSpeed + obstacle.motionPhase) * obstacle.motionAmplitude;
+  const movement = Math.sin(elapsed * obstacle.motionSpeed + obstacle.motionPhase);
+  return obstacle.motionStyle === "lift"
+    ? obstacle.baseY - (movement + 1) * obstacle.motionAmplitude
+    : obstacle.baseY + movement * obstacle.motionAmplitude;
 }
 
 function getPlatformY(gap) {
@@ -521,6 +534,20 @@ function drawCoin(coin) {
   context.stroke();
 }
 
+function drawLimitedVisibility() {
+  if (!isDarkModeChallenge()) return;
+  const centerX = PLAYER.x + PLAYER.width / 2;
+  const centerY = groundY - 28;
+  const radius = Math.max(220, Math.min(width * 0.57, height * 1.05));
+  const darkness = context.createRadialGradient(centerX, centerY, 24, centerX, centerY, radius);
+  darkness.addColorStop(0, "rgba(1, 4, 12, 0)");
+  darkness.addColorStop(0.35, "rgba(1, 4, 12, 0.12)");
+  darkness.addColorStop(0.72, "rgba(1, 4, 12, 0.82)");
+  darkness.addColorStop(1, "rgba(1, 4, 12, 0.97)");
+  context.fillStyle = darkness;
+  context.fillRect(0, 0, width, height);
+}
+
 function drawPhaseBanner() {
   if (phaseBannerTimer <= 0) return;
   const alpha = Math.min(1, phaseBannerTimer * 2);
@@ -545,6 +572,7 @@ function draw() {
   gaps.forEach(drawMovingPlatform);
   obstacles.forEach(drawObstacle);
   coins.forEach(drawCoin);
+  drawLimitedVisibility();
   drawPlayer();
   drawPhaseBanner();
 }
@@ -642,6 +670,7 @@ function addObstacle() {
   const level = getPhaseSettings();
   const isJumpChallenge = isBeginnerFinalChallenge();
   const isTrap = isTrapZone();
+  const isDarkMode = isDarkModeChallenge();
   const barrierChance = isJumpChallenge ? 0 : isTrap ? 0.38 : 0.18;
   let obstacleCount = 1;
   if (isJumpChallenge && Math.random() < 0.65) {
@@ -676,6 +705,9 @@ function addObstacle() {
     const obstacleX = nextObstacleX + obstacleWidth;
     const baseY = type === "barrier" ? groundY - PLAYER.height - 5 : groundY - obstacleHeight;
     const isMovingBarrier = isTrap && type === "barrier";
+    const motionAmplitude = isDarkMode
+      ? type === "barrier" ? 12 : 8
+      : isMovingBarrier ? 12 : 0;
     obstacles.push({
       x: obstacleX,
       y: baseY,
@@ -683,9 +715,10 @@ function addObstacle() {
       width: obstacleWidth,
       height: obstacleHeight,
       type,
-      motionAmplitude: isMovingBarrier ? 12 : 0,
-      motionSpeed: isMovingBarrier ? 2 + Math.random() * 0.8 : 0,
+      motionAmplitude,
+      motionSpeed: motionAmplitude ? 2 + Math.random() * 0.8 : 0,
       motionPhase: Math.random() * Math.PI * 2,
+      motionStyle: isDarkMode ? "lift" : "swing",
       speedFactor: isBeginnerFinalChallenge()
         ? 0.78
         : Math.random() < 0.5 ? 0.78 : 1,
@@ -712,8 +745,13 @@ function addCoins() {
 }
 
 function addGap() {
-  const gapWidth = 112 + Math.random() * 42;
-  const platformWidth = 64 + Math.random() * 20;
+  const isDarkMode = isDarkModeChallenge();
+  const gapWidth = isDarkMode
+    ? 132 + Math.random() * 36
+    : 112 + Math.random() * 42;
+  const platformWidth = isDarkMode
+    ? 42 + Math.random() * 12
+    : 64 + Math.random() * 20;
   const disappearing = isTrapZone();
   gaps.push({
     x: width + gapWidth,
@@ -727,7 +765,7 @@ function addGap() {
   });
   gapSpawnTimer = disappearing
     ? 3.8 + Math.random() * 1.5
-    : 4.8 + Math.random() * 1.8;
+    : isDarkMode ? 4.1 + Math.random() * 1.5 : 4.8 + Math.random() * 1.8;
 }
 
 function isPlayerOverPlatform(gap) {
@@ -810,9 +848,11 @@ function advancePhase() {
       ? "HIGH-SPEED CHALLENGE"
       : isTrapZone()
         ? "TRAP ZONE"
-        : isBeginnerFinalChallenge()
-          ? "COMBO JUMP · NORMAL + DOUBLE"
-          : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
+        : isDarkModeChallenge()
+          ? "DARK MODE CHALLENGE"
+          : isBeginnerFinalChallenge()
+            ? "COMBO JUMP · NORMAL + DOUBLE"
+            : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
   phaseBannerTimer = 1.8;
   spawnTimer = getPhaseSettings().spawnMin;
   if (isTrapZone()) gapSpawnTimer = Math.min(gapSpawnTimer, 1.8);
@@ -948,7 +988,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Trap Zone, platforms vanish and barriers move. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
+  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Trap Zone, platforms vanish and barriers move. In Dark Mode, visibility is limited and safe platforms are narrow. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
