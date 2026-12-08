@@ -185,12 +185,18 @@ function isHighSpeedChallenge() {
   return getLevelIndex() === LEVELS.length - 1 && getPhaseInLevel() === PHASES_PER_LEVEL;
 }
 
+function isTrapZone() {
+  return getLevelIndex() === 2 && getPhaseInLevel() === PHASES_PER_LEVEL;
+}
+
 function getPhaseSettings() {
   const level = getCurrentLevel();
   const phaseProgress = (getPhaseInLevel() - 1) / (PHASES_PER_LEVEL - 1);
   const spawnFrequencyBoost = isHighSpeedChallenge()
     ? 0.8
-    : isBeginnerFinalChallenge() ? 0.9 : 1;
+    : isBeginnerFinalChallenge()
+      ? 0.9
+      : isTrapZone() ? 0.82 : 1;
   return {
     ...level,
     spawnMin: (level.spawnMin - phaseProgress * level.spawnReduction) * spawnFrequencyBoost,
@@ -211,6 +217,7 @@ function updateCampaignDisplay() {
     : phaseIndex * 100 + Math.floor(progressInPhase * 100);
   const isHighSpeedFinal = displayLevel === LEVELS.length - 1 &&
     displayPhase === PHASES_PER_LEVEL;
+  const isTrapZoneFinal = displayLevel === 2 && displayPhase === PHASES_PER_LEVEL;
 
   campaignLevel.textContent = `LEVEL ${displayLevel + 1} · ${LEVELS[displayLevel].name}`;
   const isFinalChallenge = displayLevel === 0 && displayPhase === PHASES_PER_LEVEL;
@@ -218,7 +225,9 @@ function updateCampaignDisplay() {
     ? "COMBO JUMP · UNLOCK LEVEL 2"
     : isHighSpeedFinal
       ? "HIGH-SPEED CHALLENGE"
-      : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
+      : isTrapZoneFinal
+        ? "TRAP ZONE"
+        : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
   campaignCount.textContent = `${String(Math.min(phaseIndex + 1, TOTAL_PHASES)).padStart(2, "0")} / ${TOTAL_PHASES}`;
   campaignTrack.setAttribute("aria-valuenow", String(totalProgress));
   campaignTrack.setAttribute(
@@ -227,7 +236,9 @@ function updateCampaignDisplay() {
       ? "Level 1 combo jump challenge; complete it to unlock level 2"
       : isHighSpeedFinal
         ? "Level 4 high-speed challenge"
-        : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
+        : isTrapZoneFinal
+          ? "Level 3 trap zone"
+          : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
   );
 
   phaseSegments.forEach((segment, index) => {
@@ -260,9 +271,10 @@ function resizeCanvas() {
     PLAYER.y += groundY - previousGroundY;
   }
   obstacles.forEach((obstacle) => {
-    obstacle.y = obstacle.type === "barrier"
+    obstacle.baseY = obstacle.type === "barrier"
       ? groundY - PLAYER.height - 5
       : groundY - obstacle.height;
+    obstacle.y = getObstacleY(obstacle);
   });
   coins.forEach((coin) => {
     coin.y += groundY - previousGroundY;
@@ -460,13 +472,28 @@ function drawObstacle(obstacle) {
   }
 }
 
+function getObstacleY(obstacle) {
+  return obstacle.baseY +
+    Math.sin(elapsed * obstacle.motionSpeed + obstacle.motionPhase) * obstacle.motionAmplitude;
+}
+
 function getPlatformY(gap) {
   return groundY - 18 + Math.sin(elapsed * 1.7 + gap.phase) * 6;
 }
 
+function isPlatformVisible(gap) {
+  return !gap.disappearing || gap.platformVisible;
+}
+
 function drawMovingPlatform(gap) {
+  if (!isPlatformVisible(gap)) return;
   const platformX = gap.x + gap.platformOffset;
   const platformY = getPlatformY(gap);
+  const warningAlpha = gap.disappearing && gap.platformTimer < 0.65
+    ? 0.55 + Math.sin(elapsed * 18) * 0.45
+    : 1;
+  context.save();
+  context.globalAlpha = warningAlpha;
   context.shadowColor = "#66e4ff";
   context.shadowBlur = 12;
   context.fillStyle = "#3979ed";
@@ -475,6 +502,7 @@ function drawMovingPlatform(gap) {
   context.shadowBlur = 0;
   context.fillStyle = "#a9f3ff";
   context.fillRect(platformX + 6, platformY + 2, gap.platformWidth - 12, 2);
+  context.restore();
 }
 
 function drawCoin(coin) {
@@ -613,9 +641,12 @@ function jump() {
 function addObstacle() {
   const level = getPhaseSettings();
   const isJumpChallenge = isBeginnerFinalChallenge();
-  const barrierChance = isJumpChallenge ? 0 : 0.18;
+  const isTrap = isTrapZone();
+  const barrierChance = isJumpChallenge ? 0 : isTrap ? 0.38 : 0.18;
   let obstacleCount = 1;
   if (isJumpChallenge && Math.random() < 0.65) {
+    obstacleCount = 2;
+  } else if (isTrap && Math.random() < 0.45) {
     obstacleCount = 2;
   } else if (isHighSpeedChallenge() && Math.random() < 0.6) {
     obstacleCount = 2;
@@ -643,18 +674,24 @@ function addObstacle() {
         ? 32 + Math.random() * 10
         : level.widthMin + Math.random() * (level.widthMax - level.widthMin);
     const obstacleX = nextObstacleX + obstacleWidth;
+    const baseY = type === "barrier" ? groundY - PLAYER.height - 5 : groundY - obstacleHeight;
+    const isMovingBarrier = isTrap && type === "barrier";
     obstacles.push({
       x: obstacleX,
-      y: type === "barrier" ? groundY - PLAYER.height - 5 : groundY - obstacleHeight,
+      y: baseY,
+      baseY,
       width: obstacleWidth,
       height: obstacleHeight,
       type,
+      motionAmplitude: isMovingBarrier ? 12 : 0,
+      motionSpeed: isMovingBarrier ? 2 + Math.random() * 0.8 : 0,
+      motionPhase: Math.random() * Math.PI * 2,
       speedFactor: isBeginnerFinalChallenge()
         ? 0.78
         : Math.random() < 0.5 ? 0.78 : 1,
     });
     nextObstacleX = obstacleX + obstacleWidth +
-      (isJumpChallenge || isHighSpeedChallenge() ? 34 + Math.random() * 18 : 0);
+      (isJumpChallenge || isHighSpeedChallenge() || isTrap ? 34 + Math.random() * 18 : 0);
   }
   spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
 }
@@ -677,17 +714,24 @@ function addCoins() {
 function addGap() {
   const gapWidth = 112 + Math.random() * 42;
   const platformWidth = 64 + Math.random() * 20;
+  const disappearing = isTrapZone();
   gaps.push({
     x: width + gapWidth,
     width: gapWidth,
     platformWidth,
     platformOffset: (gapWidth - platformWidth) / 2,
     phase: Math.random() * Math.PI * 2,
+    disappearing,
+    platformVisible: true,
+    platformTimer: disappearing ? 1.8 + Math.random() * 0.8 : 0,
   });
-  gapSpawnTimer = 4.8 + Math.random() * 1.8;
+  gapSpawnTimer = disappearing
+    ? 3.8 + Math.random() * 1.5
+    : 4.8 + Math.random() * 1.8;
 }
 
 function isPlayerOverPlatform(gap) {
+  if (!isPlatformVisible(gap)) return false;
   const platformX = gap.x + gap.platformOffset;
   return PLAYER.x + PLAYER.width > platformX &&
     PLAYER.x < platformX + gap.platformWidth;
@@ -764,11 +808,14 @@ function advancePhase() {
     ? "LEVEL 2 UNLOCKED!"
     : isHighSpeedChallenge()
       ? "HIGH-SPEED CHALLENGE"
-      : isBeginnerFinalChallenge()
-      ? "COMBO JUMP · NORMAL + DOUBLE"
-        : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
+      : isTrapZone()
+        ? "TRAP ZONE"
+        : isBeginnerFinalChallenge()
+          ? "COMBO JUMP · NORMAL + DOUBLE"
+          : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
   phaseBannerTimer = 1.8;
   spawnTimer = getPhaseSettings().spawnMin;
+  if (isTrapZone()) gapSpawnTimer = Math.min(gapSpawnTimer, 1.8);
   updateCampaignDisplay();
   setState(GAME_STATES.RUNNING);
   return true;
@@ -788,6 +835,15 @@ function update(delta) {
   if (gapSpawnTimer <= 0) addGap();
   gaps.forEach((gap) => {
     gap.x -= speed * delta;
+    if (gap.disappearing) {
+      gap.platformTimer -= delta;
+      if (gap.platformTimer <= 0) {
+        gap.platformVisible = !gap.platformVisible;
+        gap.platformTimer = gap.platformVisible
+          ? 1.8 + Math.random() * 0.8
+          : 0.8 + Math.random() * 0.5;
+      }
+    }
   });
 
   PLAYER.sliding = slideHeld && PLAYER.grounded;
@@ -862,6 +918,7 @@ function update(delta) {
 
   for (const obstacle of obstacles) {
     obstacle.x -= speed * obstacle.speedFactor * delta;
+    obstacle.y = getObstacleY(obstacle);
     if (intersects(PLAYER, obstacle)) {
       endRun();
       return;
@@ -891,7 +948,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
+  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Trap Zone, platforms vanish and barriers move. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
