@@ -42,8 +42,8 @@
           <p class="eyebrow"><span class="live-dot"></span> ENDLESS RUNNER</p>
           <h1 id="game-title">Run the <span>echo.</span></h1>
           <p class="intro-copy">
-            Speed rises as obstacles approach more often. Watch their movement, then jump at the
-            right moment to dodge them and collect coins.
+            Watch for boxes, stones, and overhead barriers. Jump, double-jump, or slide to dodge
+            them, and collect coins along the way.
           </p>
         </div>
 
@@ -79,8 +79,8 @@
                 <span class="overlay-kicker" id="overlay-kicker">SYSTEM ONLINE</span>
                 <h2 id="overlay-title">Ready to run?</h2>
                 <p id="overlay-copy">
-                  Watch obstacles as they move closer. Press Space, ↑, or W to jump; press twice
-                  before landing to double-jump. Collect coins as you dodge. Tap JUMP on touch screens.
+                  Press Space, ↑, or W to jump (twice for a double-jump). Hold ↓ to slide under
+                  overhead barriers. Collect coins and dodge obstacles; tap JUMP or SLIDE on touch screens.
                 </p>
                 <button class="primary-button" id="start-button" type="button" hidden>
                   <span id="button-label">START RUN</span>
@@ -96,14 +96,17 @@
             <button class="jump-button" id="jump-button" type="button" aria-label="Jump">
               JUMP <span aria-hidden="true">↑</span>
             </button>
+            <button class="slide-button" id="slide-button" type="button" aria-label="Slide">
+              SLIDE <span aria-hidden="true">↓</span>
+            </button>
           </div>
 
           <div class="game-footer">
             <p class="control-hint">
               <span class="keycap">SPACE</span>
               <span class="keycap keycap-arrow">↑</span>
-              <span class="keycap">W</span>
-              <span class="control-copy">JUMP · COINS</span>
+              <span class="keycap keycap-arrow">↓</span>
+              <span class="control-copy">JUMP TWICE · SLIDE</span>
             </p>
             <span class="game-status" id="game-status">LOADING GAME</span>
           </div>
