@@ -181,11 +181,16 @@ function isBeginnerFinalChallenge() {
   return getLevelIndex() === 0 && getPhaseInLevel() === PHASES_PER_LEVEL;
 }
 
+function isHighSpeedChallenge() {
+  return getLevelIndex() === LEVELS.length - 1 && getPhaseInLevel() === PHASES_PER_LEVEL;
+}
+
 function getPhaseSettings() {
   const level = getCurrentLevel();
   const phaseProgress = (getPhaseInLevel() - 1) / (PHASES_PER_LEVEL - 1);
-  const isJumpChallenge = isBeginnerFinalChallenge();
-  const spawnFrequencyBoost = isJumpChallenge ? 0.9 : 1;
+  const spawnFrequencyBoost = isHighSpeedChallenge()
+    ? 0.8
+    : isBeginnerFinalChallenge() ? 0.9 : 1;
   return {
     ...level,
     spawnMin: (level.spawnMin - phaseProgress * level.spawnReduction) * spawnFrequencyBoost,
@@ -204,19 +209,25 @@ function updateCampaignDisplay() {
   const totalProgress = phaseIndex >= TOTAL_PHASES
     ? TOTAL_PHASES * 100
     : phaseIndex * 100 + Math.floor(progressInPhase * 100);
+  const isHighSpeedFinal = displayLevel === LEVELS.length - 1 &&
+    displayPhase === PHASES_PER_LEVEL;
 
   campaignLevel.textContent = `LEVEL ${displayLevel + 1} · ${LEVELS[displayLevel].name}`;
   const isFinalChallenge = displayLevel === 0 && displayPhase === PHASES_PER_LEVEL;
   campaignPhase.textContent = isFinalChallenge
     ? "JUMP CHALLENGE · UNLOCK LEVEL 2"
-    : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
+    : isHighSpeedFinal
+      ? "HIGH-SPEED CHALLENGE"
+      : `PHASE ${displayPhase} OF ${PHASES_PER_LEVEL}`;
   campaignCount.textContent = `${String(Math.min(phaseIndex + 1, TOTAL_PHASES)).padStart(2, "0")} / ${TOTAL_PHASES}`;
   campaignTrack.setAttribute("aria-valuenow", String(totalProgress));
   campaignTrack.setAttribute(
     "aria-valuetext",
     isFinalChallenge
       ? "Level 1 jump challenge; complete it to unlock level 2"
-      : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
+      : isHighSpeedFinal
+        ? "Level 4 high-speed challenge"
+        : `Level ${displayLevel + 1}, phase ${displayPhase} of ${PHASES_PER_LEVEL}`,
   );
 
   phaseSegments.forEach((segment, index) => {
@@ -546,6 +557,7 @@ function applyPhaseDifficulty() {
   const level = getCurrentLevel();
   speed = level.speed + (getPhaseInLevel() - 1) * level.phaseSpeed;
   if (isBeginnerFinalChallenge()) speed += 24;
+  if (isHighSpeedChallenge()) speed *= 1.35;
 }
 
 function startRun() {
@@ -600,27 +612,33 @@ function jump() {
 
 function addObstacle() {
   const level = getPhaseSettings();
-  const typeRoll = Math.random();
   const barrierChance = isBeginnerFinalChallenge() ? 0 : 0.18;
-  const type = typeRoll < barrierChance
-    ? "barrier"
-    : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
-  const obstacleHeight = type === "barrier"
-    ? 16
-    : level.heightMin + Math.random() * (level.heightMax - level.heightMin);
-  const obstacleWidth = type === "barrier"
-    ? 70 + Math.random() * 25
-    : level.widthMin + Math.random() * (level.widthMax - level.widthMin);
-  obstacles.push({
-    x: width + obstacleWidth,
-    y: type === "barrier" ? groundY - PLAYER.height - 5 : groundY - obstacleHeight,
-    width: obstacleWidth,
-    height: obstacleHeight,
-    type,
-    speedFactor: isBeginnerFinalChallenge()
-      ? 0.78
-      : Math.random() < 0.5 ? 0.78 : 1,
-  });
+  const obstacleCount = isHighSpeedChallenge() && Math.random() < 0.6 ? 2 : 1;
+  let obstacleX = width;
+  for (let index = 0; index < obstacleCount; index += 1) {
+    const typeRoll = Math.random();
+    const type = typeRoll < barrierChance
+      ? "barrier"
+      : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
+    const obstacleHeight = type === "barrier"
+      ? 16
+      : level.heightMin + Math.random() * (level.heightMax - level.heightMin);
+    const obstacleWidth = type === "barrier"
+      ? 70 + Math.random() * 25
+      : level.widthMin + Math.random() * (level.widthMax - level.widthMin);
+    obstacleX += obstacleWidth;
+    obstacles.push({
+      x: obstacleX,
+      y: type === "barrier" ? groundY - PLAYER.height - 5 : groundY - obstacleHeight,
+      width: obstacleWidth,
+      height: obstacleHeight,
+      type,
+      speedFactor: isBeginnerFinalChallenge()
+        ? 0.78
+        : Math.random() < 0.5 ? 0.78 : 1,
+    });
+    obstacleX += isHighSpeedChallenge() ? 34 + Math.random() * 18 : 0;
+  }
   spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
 }
 
@@ -727,9 +745,11 @@ function advancePhase() {
   const phaseNumber = getPhaseInLevel();
   phaseBanner = phaseIndex === PHASES_PER_LEVEL
     ? "LEVEL 2 UNLOCKED!"
-    : isBeginnerFinalChallenge()
-      ? "JUMP CHALLENGE · BOXES & STONES"
-      : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
+    : isHighSpeedChallenge()
+      ? "HIGH-SPEED CHALLENGE"
+      : isBeginnerFinalChallenge()
+        ? "JUMP CHALLENGE · BOXES & STONES"
+        : `LEVEL ${levelNumber} · PHASE ${phaseNumber}`;
   phaseBannerTimer = 1.8;
   spawnTimer = getPhaseSettings().spawnMin;
   updateCampaignDisplay();
