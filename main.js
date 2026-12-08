@@ -614,7 +614,7 @@ function addObstacle() {
   const level = getPhaseSettings();
   const barrierChance = isBeginnerFinalChallenge() ? 0 : 0.18;
   const obstacleCount = isHighSpeedChallenge() && Math.random() < 0.6 ? 2 : 1;
-  let obstacleX = width;
+  let nextObstacleX = width;
   for (let index = 0; index < obstacleCount; index += 1) {
     const typeRoll = Math.random();
     const type = typeRoll < barrierChance
@@ -626,7 +626,7 @@ function addObstacle() {
     const obstacleWidth = type === "barrier"
       ? 70 + Math.random() * 25
       : level.widthMin + Math.random() * (level.widthMax - level.widthMin);
-    obstacleX += obstacleWidth;
+    const obstacleX = nextObstacleX + obstacleWidth;
     obstacles.push({
       x: obstacleX,
       y: type === "barrier" ? groundY - PLAYER.height - 5 : groundY - obstacleHeight,
@@ -637,7 +637,8 @@ function addObstacle() {
         ? 0.78
         : Math.random() < 0.5 ? 0.78 : 1,
     });
-    obstacleX += isHighSpeedChallenge() ? 34 + Math.random() * 18 : 0;
+    nextObstacleX = obstacleX + obstacleWidth +
+      (isHighSpeedChallenge() ? 34 + Math.random() * 18 : 0);
   }
   spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
 }
