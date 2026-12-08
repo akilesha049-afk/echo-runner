@@ -205,7 +205,7 @@ function getPhaseSettings() {
   const level = getCurrentLevel();
   const phaseProgress = (getPhaseInLevel() - 1) / (PHASES_PER_LEVEL - 1);
   const spawnFrequencyBoost = isHighSpeedChallenge()
-    ? 0.8
+    ? 0.55
     : isBeginnerFinalChallenge()
       ? 0.9
       : isExtremeFinalChallenge()
@@ -239,7 +239,7 @@ function updateCampaignDisplay() {
   campaignPhase.textContent = isFinalChallenge
     ? "COMBO JUMP · UNLOCK LEVEL 2"
     : isHighSpeedFinal
-      ? "HIGH-SPEED CHALLENGE"
+      ? "INSANE SPEED CHALLENGE"
       : isExtremeFinal
         ? "EXTREME FINAL · UNLOCK LEVEL 4"
         : isDarkModeFinal
@@ -252,7 +252,7 @@ function updateCampaignDisplay() {
     isFinalChallenge
       ? "Level 1 combo jump challenge; complete it to unlock level 2"
       : isHighSpeedFinal
-        ? "Level 4 high-speed challenge"
+        ? "Level 4 insane speed challenge"
         : isExtremeFinal
           ? "Level 3 extreme final challenge; complete it to unlock level 4"
           : isDarkModeFinal
@@ -622,7 +622,7 @@ function applyPhaseDifficulty() {
   speed = level.speed + (getPhaseInLevel() - 1) * level.phaseSpeed;
   if (isBeginnerFinalChallenge()) speed += 24;
   if (isExtremeFinalChallenge()) speed *= 1.2;
-  if (isHighSpeedChallenge()) speed *= 1.35;
+  if (isHighSpeedChallenge()) speed *= 1.65;
 }
 
 function startRun() {
@@ -690,22 +690,30 @@ function addObstacle() {
     obstacleCount = 2;
   } else if (isTrap && Math.random() < 0.45) {
     obstacleCount = 2;
-  } else if (isHighSpeedChallenge() && Math.random() < 0.6) {
-    obstacleCount = 2;
+  } else if (isHighSpeedChallenge()) {
+    obstacleCount = Math.random() < 0.25 ? 3 : 2;
   }
   const hasJumpCombo = isJumpChallenge || isExtreme;
   const largeObstacleIndex = hasJumpCombo && obstacleCount > 1
     ? Math.floor(Math.random() * obstacleCount)
     : -1;
+  const highSpeedPattern = isHighSpeedChallenge()
+    ? obstacleCount === 3
+      ? ["box", "stone", "barrier"]
+      : Math.random() < 0.5 ? ["box", "barrier"] : ["stone", "barrier"]
+    : null;
+  if (highSpeedPattern && Math.random() < 0.5) highSpeedPattern.reverse();
   let nextObstacleX = width;
   for (let index = 0; index < obstacleCount; index += 1) {
     const typeRoll = Math.random();
     const isLargeJumpObstacle = index === largeObstacleIndex;
-    const type = isLargeJumpObstacle
-      ? typeRoll < 0.5 ? "box" : "stone"
-      : typeRoll < barrierChance
-        ? "barrier"
-        : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
+    const type = highSpeedPattern
+      ? highSpeedPattern[index]
+      : isLargeJumpObstacle
+        ? typeRoll < 0.5 ? "box" : "stone"
+        : typeRoll < barrierChance
+          ? "barrier"
+          : typeRoll < barrierChance + (1 - barrierChance) / 2 ? "box" : "stone";
     const obstacleHeight = type === "barrier"
       ? 16
       : isLargeJumpObstacle
@@ -726,9 +734,11 @@ function addObstacle() {
       : isMovingBarrier ? 12 : 0;
     const obstacleSpeedFactor = isExtreme
       ? 1.12 + Math.random() * 0.16
-      : isBeginnerFinalChallenge()
-        ? 0.78
-        : Math.random() < 0.5 ? 0.78 : 1;
+      : isHighSpeedChallenge()
+        ? 1.12 + Math.random() * 0.16
+        : isBeginnerFinalChallenge()
+          ? 0.78
+          : Math.random() < 0.5 ? 0.78 : 1;
     obstacles.push({
       x: obstacleX,
       y: baseY,
@@ -742,8 +752,10 @@ function addObstacle() {
       motionStyle: isDarkMode ? "lift" : "swing",
       speedFactor: obstacleSpeedFactor,
     });
-    nextObstacleX = obstacleX + obstacleWidth +
-      (isJumpChallenge || isHighSpeedChallenge() || isTrap ? 34 + Math.random() * 18 : 0);
+    const groupGap = isHighSpeedChallenge()
+      ? 84 + Math.random() * 32
+      : isJumpChallenge || isTrap ? 34 + Math.random() * 18 : 0;
+    nextObstacleX = obstacleX + obstacleWidth + groupGap;
   }
   spawnTimer = level.spawnMin + Math.random() * (level.spawnMax - level.spawnMin);
 }
@@ -800,15 +812,32 @@ function hasGroundUnderPlayer() {
   return !gaps.some((gap) => playerCenter > gap.x && playerCenter < gap.x + gap.width);
 }
 
-function intersects(player, obstacle) {
+function intersectsSwept(
+  player,
+  obstacle,
+  previousObstacleX,
+  previousObstacleY,
+  previousPlayerY,
+  previousPlayerHeight,
+) {
   const insetX = 7;
   const insetY = 5;
   const playerHeight = player.sliding ? player.slideHeight : player.height;
+  const obstacleLeft = Math.min(previousObstacleX, obstacle.x);
+  const obstacleRight = Math.max(
+    previousObstacleX + obstacle.width,
+    obstacle.x + obstacle.width,
+  );
+  const obstacleTop = Math.min(previousObstacleY, obstacle.y);
+  const obstacleBottom = Math.max(
+    previousObstacleY + obstacle.height,
+    obstacle.y + obstacle.height,
+  );
   return (
-    player.x + insetX < obstacle.x + obstacle.width &&
-    player.x + player.width - insetX > obstacle.x &&
-    player.y + insetY < obstacle.y + obstacle.height &&
-    player.y + playerHeight > obstacle.y
+    player.x + insetX < obstacleRight &&
+    player.x + player.width - insetX > obstacleLeft &&
+    Math.min(previousPlayerY, player.y) + insetY < obstacleBottom &&
+    Math.max(previousPlayerY + previousPlayerHeight, player.y + playerHeight) > obstacleTop
   );
 }
 
@@ -867,7 +896,7 @@ function advancePhase() {
     : phaseIndex === PHASES_PER_LEVEL * 3
       ? "LEVEL 4 UNLOCKED!"
       : isHighSpeedChallenge()
-        ? "HIGH-SPEED CHALLENGE"
+        ? "INSANE SPEED CHALLENGE"
         : isExtremeFinalChallenge()
           ? "EXTREME FINAL CHALLENGE"
           : isDarkModeChallenge()
@@ -884,6 +913,8 @@ function advancePhase() {
 }
 
 function update(delta) {
+  const previousPlayerY = PLAYER.y;
+  const previousPlayerHeight = PLAYER.sliding ? PLAYER.slideHeight : PLAYER.height;
   elapsed += delta;
   phaseBannerTimer = Math.max(0, phaseBannerTimer - delta);
   distance += speed * delta;
@@ -979,9 +1010,18 @@ function update(delta) {
   coins = coins.filter((coin) => !coin.collected && coin.x + coin.radius > 0);
 
   for (const obstacle of obstacles) {
+    const previousObstacleX = obstacle.x;
+    const previousObstacleY = obstacle.y;
     obstacle.x -= speed * obstacle.speedFactor * delta;
     obstacle.y = getObstacleY(obstacle);
-    if (intersects(PLAYER, obstacle)) {
+    if (intersectsSwept(
+      PLAYER,
+      obstacle,
+      previousObstacleX,
+      previousObstacleY,
+      previousPlayerY,
+      previousPlayerHeight,
+    )) {
       endRun();
       return;
     }
@@ -1010,7 +1050,7 @@ function finishLoading() {
   setState(GAME_STATES.READY);
   overlayKicker.textContent = "SYSTEM ONLINE · 4 LEVELS";
   overlayTitle.textContent = "Ready to run?";
-  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Trap Zone, platforms vanish and barriers move. In Dark Mode, visibility is limited and safe platforms are narrow. The Level 3 finale combines these hazards at high speed; clear it to unlock Level 4. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
+  overlayCopy.textContent = "Jump or double-jump with Space, ↑, or W to cross gaps. Use a single jump for small obstacles and a midair double jump for taller combos. Moving platforms can help. In the Trap Zone, platforms vanish and barriers move. In Dark Mode, visibility is limited and safe platforms are narrow. Clear the Level 3 finale to unlock Level 4, then face rapid mixed obstacle groups in the Insane Speed Challenge. Hold ↓ to slide under barriers. Collect coins; tap JUMP or hold SLIDE on touch screens.";
   loadingIndicator.hidden = true;
   startButton.hidden = false;
 }
