@@ -34,10 +34,16 @@
   let recording = false;
   let recordingTime = 0;
   let recordingFrames = [];
+  let recordingFrames2 = [];
   let recordStart = null;
+  let recordStart2 = null;
+  let recordingSlot = 0;
   let replaying = false;
   let replayTime = 0;
   let replayFrame = 0;
+  let replaying2 = false;
+  let replayTime2 = 0;
+  let replayFrame2 = 0;
   let syncScore = 0;
   let syncHits = 0;
   let syncChecks = 0;
@@ -114,7 +120,8 @@
       ],
       switches: [
         { x: 120, y: 453, w: 50, h: 22, kind: "player" },
-        { x: 720, y: 308, w: 50, h: 22, kind: "echo" }
+        { x: 720, y: 308, w: 50, h: 22, kind: "echo" },
+        { x: 650, y: 453, w: 50, h: 22, kind: "echo2" }
       ],
       gate: { x: 820, y: 275, w: 24, h: 200 },
       hazards: [
@@ -128,6 +135,7 @@
 
   let player;
   let echo;
+  let echo2;
   let currentStage;
 
   function makeBody(x, y, w = 28, h = 42) {
@@ -141,13 +149,22 @@
     echo = makeBody(currentStage.echoStart.x, currentStage.echoStart.y);
     echo.active = false;
     echo.alpha = .45;
+    echo2 = makeBody(currentStage.echoStart.x, currentStage.echoStart.y);
+    echo2.active = false;
+    echo2.alpha = .45;
     recording = false;
     recordingFrames = [];
+    recordingFrames2 = [];
     recordingTime = 0;
     recordStart = null;
+    recordStart2 = null;
+    recordingSlot = 0;
     replaying = false;
     replayTime = 0;
     replayFrame = 0;
+    replaying2 = false;
+    replayTime2 = 0;
+    replayFrame2 = 0;
     stageComplete = false;
     syncScore = 0;
     syncHits = 0;
@@ -182,9 +199,15 @@
   function beginRecording() {
     if (!started || paused || recording || replaying) return;
     recording = true;
+    const slot = recordingSlot;
+    if (slot === 0) {
+      recordingFrames = [];
+      recordStart = { x: player.x, y: player.y };
+    } else {
+      recordingFrames2 = [];
+      recordStart2 = { x: player.x, y: player.y };
+    }
     recordingTime = 0;
-    recordingFrames = [];
-    recordStart = { x: player.x, y: player.y };
     recordStatus.textContent = "REC ●";
     showMessage("RECORDING — MOVE TO THE BEAT");
   }
@@ -192,13 +215,15 @@
   function stopRecording() {
     recording = false;
     recordStatus.textContent = "SAVED";
-    echoStatus.textContent = `${recordingFrames.length} FRAMES`;
+    const frames = recordingSlot === 0 ? recordingFrames : recordingFrames2;
+    echoStatus.textContent = `SLOT ${recordingSlot + 1}: ${frames.length} FRAMES`;
+    recordingSlot = recordingSlot === 0 ? 1 : 0;
     showMessage("ECHO SAVED — PRESS E TO REPLAY");
   }
 
   function startReplay() {
     if (!started || paused || recording || recordingFrames.length === 0) {
-      if (recordingFrames.length === 0) showMessage("RECORD A ROUTE WITH R FIRST");
+      if (recordingFrames.length === 0) showMessage("RECORD SLOT 1 WITH R FIRST");
       return;
     }
     replaying = true;
@@ -207,7 +232,17 @@
     echo = makeBody(recordStart.x, recordStart.y);
     echo.active = true;
     echo.alpha = .45;
-    echoStatus.textContent = "PLAYING";
+    if (recordingFrames2.length > 0) {
+      replaying2 = true;
+      replayTime2 = 0;
+      replayFrame2 = 0;
+      echo2 = makeBody(recordStart2.x, recordStart2.y);
+      echo2.active = true;
+      echo2.alpha = .45;
+      echoStatus.textContent = "PLAYING 2 ECHOES";
+    } else {
+      echoStatus.textContent = "PLAYING";
+    }
     showMessage("ECHO REPLAY — WATCH THE GHOST");
   }
 
@@ -219,7 +254,7 @@
       crouch: !!(keys.ArrowDown || keys.KeyS),
       beat: isOnBeat()
     };
-    recordingFrames.push(frame);
+    (recordingSlot === 0 ? recordingFrames : recordingFrames2).push(frame);
   }
 
   function isOnBeat() {
@@ -240,15 +275,34 @@
     replayTime += dt;
     const targetFrame = Math.floor(replayTime / (1 / 60));
     while (replayFrame < targetFrame && replayFrame < recordingFrames.length) {
-      const frame = recordingFrames[replayFrame];
-      applyInput(echo, frame, dt);
+      applyInput(echo, recordingFrames[replayFrame], dt);
       replayFrame++;
     }
     if (replayFrame >= recordingFrames.length) {
       replaying = false;
       echo.active = false;
-      echoStatus.textContent = "REPLAYED";
-      showMessage("ECHO COMPLETE");
+      if (!replaying && !replaying2) {
+        echoStatus.textContent = "REPLAYED";
+        showMessage("BOTH ECHOES COMPLETE");
+      }
+    }
+  }
+
+  function replayFrameAt2(dt) {
+    if (!replaying2) return;
+    replayTime2 += dt;
+    const targetFrame = Math.floor(replayTime2 / (1 / 60));
+    while (replayFrame2 < targetFrame && replayFrame2 < recordingFrames2.length) {
+      applyInput(echo2, recordingFrames2[replayFrame2], dt);
+      replayFrame2++;
+    }
+    if (replayFrame2 >= recordingFrames2.length) {
+      replaying2 = false;
+      echo2.active = false;
+      if (!replaying && !replaying2) {
+        echoStatus.textContent = "REPLAYED";
+        showMessage("BOTH ECHOES COMPLETE");
+      }
     }
   }
 
@@ -387,13 +441,15 @@
   function updateSwitches() {
     const onBeat = isOnBeat();
     currentStage.switches.forEach(s => {
-      const target = s.kind === "player" ? player : echo;
+      const target = s.kind === "player" ? player : s.kind === "echo" ? echo : echo2;
       s.active = target.active !== false && overlap(target, s);
     });
     const playerSwitch = currentStage.switches.find(s => s.kind === "player");
     const echoSwitch = currentStage.switches.find(s => s.kind === "echo");
+    const echo2Switch = currentStage.switches.find(s => s.kind === "echo2");
     const bothHeld = playerSwitch.active && echoSwitch.active;
-    if (stageIndex === 2 && bothHeld && onBeat) {
+    const tripleHeld = bothHeld && echo2Switch && echo2Switch.active;
+    if (stageIndex === 2 && tripleHeld && onBeat) {
       currentStage.gate.open = true;
       syncHits++;
       syncChecks++;
@@ -401,7 +457,7 @@
       syncText.textContent = `${syncScore}%`;
     } else if (stageIndex !== 2) {
       currentStage.gate.open = bothHeld;
-    } else if (!bothHeld) {
+    } else if (!tripleHeld) {
       currentStage.gate.open = false;
     }
   }
@@ -491,10 +547,13 @@
     updateBody(player, dt);
     updateRecording(dt);
     replayFrameAt(dt);
+    replayFrameAt2(dt);
     if (replaying) updateBody(echo, dt);
+    if (replaying2) updateBody(echo2, dt);
     updateSwitches();
     checkHazards(player);
     checkHazards(echo);
+    checkHazards(echo2);
     checkFinish();
   }
 
@@ -655,6 +714,7 @@
     ctx.fillText("FINISH", currentStage.finish.x + currentStage.finish.w / 2, currentStage.finish.y - 12);
 
     if (echo.active) drawBody(echo, true);
+    if (echo2.active) drawBody(echo2, true);
     drawBody(player, false);
     drawRecordingIndicator();
 
