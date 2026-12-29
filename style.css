@@ -186,6 +186,7 @@ button {
 
 .message {
   position: absolute;
+  z-index: 20;
   left: 50%;
   top: 18px;
   transform: translate(-50%, -10px);

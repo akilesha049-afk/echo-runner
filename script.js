@@ -648,7 +648,7 @@
     currentStage.switches.forEach(s => {
       const target = s.kind === "player" ? player : s.kind === "echo" ? echo :
         s.kind === "echo2" ? echo2 : echo3;
-      s.active = target.active !== false && overlap(target, s);
+      s.active = overlap(target, s);
     });
     const playerSwitch = currentStage.switches.find(s => s.kind === "player");
     const echoSwitch = currentStage.switches.find(s => s.kind === "echo");
@@ -665,12 +665,8 @@
       syncChecks++;
       syncScore = Math.round((syncHits / Math.max(1, syncChecks)) * 100);
       syncText.textContent = `${syncScore}%`;
-    } else if (stageIndex !== 2 && !currentStage.finalChallenge) {
-      currentStage.gate.open = bothHeld;
-    } else if (!finalHeld) {
-      currentStage.gate.open = false;
-    } else {
-      currentStage.gate.open = false;
+    } else if (stageIndex !== 2 && !currentStage.finalChallenge && bothHeld) {
+      currentStage.gate.open = true;
     }
   }
 
@@ -687,7 +683,17 @@
   }
 
   function checkFinish() {
-    if (overlap(player, currentStage.finish) && currentStage.gate.open) {
+    if (!overlap(player, currentStage.finish)) return;
+    if (!currentStage.gate.open) {
+      const lockedMessage = stageIndex === 0 ?
+        "FINISH LOCKED — STAND PLAYER SWITCH + ECHO SWITCH, THEN LEAVE" :
+        stageIndex === 1 ?
+          "FINISH LOCKED — REPLAY BOTH ECHOES" :
+          "FINISH LOCKED — REVERSE ECHO 2 + ALL SWITCHES ON BEAT";
+      showMessage(lockedMessage);
+      return;
+    }
+    if (currentStage.gate.open) {
       if (stageComplete) return;
       stageComplete = true;
       if (stageIndex < stages.length - 1) {
