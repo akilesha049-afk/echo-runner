@@ -64,7 +64,7 @@
       echoStart: { x: 55, y: 410 }
     },
     {
-      name: "BEAT BRIDGE",
+      name: "NEON DISTRICT",
       hint: "Use the echo to hold the far switch while you cross the broken bridge.",
       start: { x: 45, y: 410 },
       finish: { x: 875, y: 380, w: 42, h: 80 },
@@ -86,6 +86,10 @@
         { x: 660, y: 460, w: 40, h: 15, kind: "spike" }
       ],
       replayPlatform: { x: 190, y: 475, w: 230, h: 65 },
+      movingPlatforms: [
+        { x: 245, y: 365, baseX: 245, baseY: 365, w: 85, h: 18, axis: "x", range: 70, speed: 1.15 },
+        { x: 585, y: 385, baseX: 585, baseY: 385, w: 80, h: 18, axis: "y", range: 65, speed: 1.45 }
+      ],
       echoStart: { x: 45, y: 410 }
     },
     {
@@ -142,6 +146,14 @@
     syncChecks = 0;
     currentStage.switches.forEach(s => { s.active = false; });
     currentStage.gate.open = false;
+    if (currentStage.movingPlatforms) {
+      currentStage.movingPlatforms.forEach(p => {
+        p.x = p.baseX;
+        p.y = p.baseY;
+        p.prevX = p.x;
+        p.prevY = p.y;
+      });
+    }
     stageLabel.textContent = `STAGE ${index + 1} / ${stages.length}`;
     stageName.textContent = currentStage.name;
     recordStatus.textContent = "READY";
@@ -304,10 +316,34 @@
         }
 
         function getCollisionPlatforms() {
+          const moving = currentStage.movingPlatforms || [];
           if (replaying && currentStage.replayPlatform) {
-            return [...currentStage.platforms, currentStage.replayPlatform];
+            return [...currentStage.platforms, ...moving, currentStage.replayPlatform];
           }
-          return currentStage.platforms;
+          return [...currentStage.platforms, ...moving];
+        }
+
+        function updateMovingPlatforms() {
+          if (!currentStage.movingPlatforms) return;
+          currentStage.movingPlatforms.forEach(p => {
+            p.prevX = p.x;
+            p.prevY = p.y;
+            const offset = Math.sin(musicTime * p.speed) * p.range;
+            p.x = p.axis === "x" ? p.baseX + offset : p.baseX;
+            p.y = p.axis === "y" ? p.baseY + offset : p.baseY;
+          });
+        }
+
+        function carryOnMovingPlatforms(body) {
+          if (!currentStage.movingPlatforms || !body.grounded) return;
+          currentStage.movingPlatforms.forEach(p => {
+            const onTop = body.x < p.x + p.w && body.x + body.w > p.x &&
+              Math.abs(body.y + body.h - p.y) < 8;
+            if (onTop) {
+              body.x += p.x - p.prevX;
+              body.y += p.y - p.prevY;
+            }
+          });
         }
       }
     }
@@ -407,6 +443,9 @@
     const markerPos = (musicTime % BEAT_SECONDS) / BEAT_SECONDS * 100;
     beatMarker.style.left = `${markerPos}%`;
 
+    updateMovingPlatforms();
+    carryOnMovingPlatforms(player);
+    carryOnMovingPlatforms(echo);
     const input = getPlayerInput();
     applyInput(player, input, dt);
     updateBody(player, dt);
@@ -422,18 +461,42 @@
   function draw() {
     ctx.clearRect(0, 0, W, H);
     const gradient = ctx.createLinearGradient(0, 0, 0, H);
-    gradient.addColorStop(0, "#0d1b22");
-    gradient.addColorStop(1, "#071014");
+    if (stageIndex === 1) {
+      gradient.addColorStop(0, "#18072b");
+      gradient.addColorStop(.55, "#09182c");
+      gradient.addColorStop(1, "#050911");
+    } else {
+      gradient.addColorStop(0, "#0d1b22");
+      gradient.addColorStop(1, "#071014");
+    }
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = "rgba(49,247,223,.07)";
+    ctx.strokeStyle = stageIndex === 1 ? "rgba(255,77,145,.10)" : "rgba(49,247,223,.07)";
     ctx.lineWidth = 1;
     for (let x = 0; x < W; x += 40) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
     }
     for (let y = 0; y < H; y += 40) {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    if (stageIndex === 1) {
+      ctx.fillStyle = "rgba(255,77,145,.65)";
+      for (let i = 0; i < 45; i++) {
+        const x = (i * 83 + 31) % W;
+        const y = (i * 47 + 17) % 245;
+        ctx.fillRect(x, y, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1);
+      }
+      ctx.fillStyle = "rgba(49,247,223,.12)";
+      for (let x = 0; x < W; x += 95) {
+        const height = 55 + ((x / 95) % 4) * 18;
+        ctx.fillRect(x, H - 185 - height, 65, height);
+        ctx.fillStyle = "rgba(255,77,145,.2)";
+        ctx.fillRect(x + 10, H - 175 - height, 4, 8);
+        ctx.fillRect(x + 28, H - 160 - height, 4, 8);
+        ctx.fillStyle = "rgba(49,247,223,.12)";
+      }
     }
 
     const pulse = .5 + .5 * Math.sin(musicTime * Math.PI * 2 / BEAT_SECONDS);
@@ -448,6 +511,18 @@
       ctx.fillStyle = "#31f7df";
       ctx.fillRect(p.x, p.y, p.w, 3);
     });
+
+    if (currentStage.movingPlatforms) {
+      currentStage.movingPlatforms.forEach(p => {
+        ctx.fillStyle = stageIndex === 1 ? "#69236d" : "#1d3439";
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = stageIndex === 1 ? "#ff4d91" : "#31f7df";
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.shadowBlur = 12;
+        ctx.fillRect(p.x, p.y, p.w, 3);
+        ctx.shadowBlur = 0;
+      });
+    }
 
     if (replaying && currentStage.replayPlatform) {
       const p = currentStage.replayPlatform;
