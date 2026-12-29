@@ -46,7 +46,7 @@
   const stages = [
     {
       name: "FIRST ECHO",
-      hint: "Record a route to the far switch, then replay it while you stand on the near switch.",
+      hint: "Jump across platforms. Record the far switch route, replay it, and hold both switches.",
       start: { x: 55, y: 410 },
       finish: { x: 885, y: 390, w: 42, h: 70 },
       platforms: [
@@ -360,8 +360,12 @@
       if (stageComplete) return;
       stageComplete = true;
       if (stageIndex < stages.length - 1) {
-        showMessage("STAGE CLEAR — NEXT ECHO");
-        setTimeout(() => loadStage(stageIndex + 1), 1400);
+        if (stageIndex === 0) {
+          showLevelComplete();
+        } else {
+          showMessage("STAGE CLEAR — NEXT ECHO");
+          setTimeout(() => loadStage(stageIndex + 1), 1400);
+        }
       } else {
         showMessage("RUN COMPLETE — YOU MASTERED THE ECHO");
         setTimeout(() => {
@@ -371,6 +375,22 @@
           startButton.textContent = "PLAY AGAIN";
           started = false;
         }, 1000);
+      }
+
+      function showLevelComplete() {
+        paused = true;
+        startOverlay.classList.remove("hidden");
+        startOverlay.querySelector(".eyebrow").textContent = "LEVEL 1 COMPLETE";
+        startOverlay.querySelector("h2").textContent = "Echo unlocked.";
+        startOverlay.querySelector("p:not(.eyebrow)").textContent =
+          "You combined jumping, recording, replaying, platforms, and switch synchronization. Level 2 is now unlocked.";
+        startButton.textContent = "ENTER LEVEL 2";
+        startButton.onclick = () => {
+          startOverlay.classList.add("hidden");
+          startButton.onclick = null;
+          paused = false;
+          loadStage(1);
+        };
       }
     }
   }
@@ -572,6 +592,7 @@
   window.addEventListener("blur", () => Object.keys(keys).forEach(k => { keys[k] = false; }));
 
   startButton.addEventListener("click", () => {
+    if (startButton.onclick) return;
     started = true;
     paused = false;
     startOverlay.classList.add("hidden");
