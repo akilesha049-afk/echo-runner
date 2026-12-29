@@ -70,9 +70,8 @@
       finish: { x: 875, y: 380, w: 42, h: 80 },
       platforms: [
         { x: 0, y: 475, w: 190, h: 65 },
-        { x: 240, y: 475, w: 95, h: 65 },
-        { x: 385, y: 475, w: 95, h: 65 },
-        { x: 530, y: 475, w: 115, h: 65 },
+        { x: 420, y: 475, w: 95, h: 65 },
+        { x: 565, y: 475, w: 95, h: 65 },
         { x: 700, y: 475, w: 260, h: 65 },
         { x: 310, y: 340, w: 110, h: 18 },
         { x: 545, y: 300, w: 115, h: 18 }
@@ -83,11 +82,10 @@
       ],
       gate: { x: 790, y: 290, w: 24, h: 185 },
       hazards: [
-        { x: 190, y: 460, w: 50, h: 15, kind: "spike" },
-        { x: 335, y: 460, w: 50, h: 15, kind: "spike" },
-        { x: 480, y: 460, w: 50, h: 15, kind: "spike" },
-        { x: 645, y: 460, w: 55, h: 15, kind: "spike" }
+        { x: 515, y: 460, w: 50, h: 15, kind: "spike" },
+        { x: 660, y: 460, w: 40, h: 15, kind: "spike" }
       ],
+      replayPlatform: { x: 190, y: 475, w: 230, h: 65 },
       echoStart: { x: 45, y: 410 }
     },
     {
@@ -284,7 +282,7 @@
   }
 
   function resolveHorizontal(body) {
-    for (const p of currentStage.platforms) {
+    for (const p of getCollisionPlatforms()) {
       if (overlap(body, p)) {
         if (body.vx > 0) body.x = p.x - body.w;
         if (body.vx < 0) body.x = p.x + p.w;
@@ -294,7 +292,7 @@
   }
 
   function resolveVertical(body) {
-    for (const p of currentStage.platforms) {
+    for (const p of getCollisionPlatforms()) {
       if (overlap(body, p)) {
         if (body.vy >= 0 && body.y + body.h - body.vy * .016 <= p.y + 8) {
           body.y = p.y - body.h;
@@ -303,6 +301,13 @@
         } else if (body.vy < 0) {
           body.y = p.y + p.h;
           body.vy = 0;
+        }
+
+        function getCollisionPlatforms() {
+          if (replaying && currentStage.replayPlatform) {
+            return [...currentStage.platforms, currentStage.replayPlatform];
+          }
+          return currentStage.platforms;
         }
       }
     }
@@ -411,6 +416,22 @@
       ctx.fillStyle = "#31f7df";
       ctx.fillRect(p.x, p.y, p.w, 3);
     });
+
+    if (replaying && currentStage.replayPlatform) {
+      const p = currentStage.replayPlatform;
+      const pulse = .55 + .45 * Math.sin(musicTime * Math.PI * 4);
+      ctx.fillStyle = `rgba(255,77,145,${.28 + pulse * .16})`;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.fillStyle = "#ff4d91";
+      ctx.shadowColor = "#ff4d91";
+      ctx.shadowBlur = 16;
+      ctx.fillRect(p.x, p.y, p.w, 4);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ffc0da";
+      ctx.font = "900 11px Segoe UI";
+      ctx.textAlign = "center";
+      ctx.fillText("ECHO BRIDGE", p.x + p.w / 2, p.y - 10);
+    }
 
     currentStage.hazards.forEach(h => {
       ctx.fillStyle = "#ff4d91";
