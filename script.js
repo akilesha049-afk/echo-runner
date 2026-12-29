@@ -108,7 +108,7 @@
     },
     {
       name: "DOUBLE PULSE",
-      hint: "The final gate needs both the player and echo on switches at the exact same beat.",
+      hint: "Observe both routes. Replay echo 1 with E, echo 2 with Q, and synchronize all three switches.",
       start: { x: 45, y: 410 },
       finish: { x: 880, y: 390, w: 42, h: 70 },
       platforms: [
@@ -209,7 +209,7 @@
     }
     recordingTime = 0;
     recordStatus.textContent = "REC ●";
-    showMessage("RECORDING — MOVE TO THE BEAT");
+    showMessage(`RECORDING SLOT ${slot + 1} — MOVE TO THE BEAT`);
   }
 
   function stopRecording() {
@@ -218,7 +218,7 @@
     const frames = recordingSlot === 0 ? recordingFrames : recordingFrames2;
     echoStatus.textContent = `SLOT ${recordingSlot + 1}: ${frames.length} FRAMES`;
     recordingSlot = recordingSlot === 0 ? 1 : 0;
-    showMessage("ECHO SAVED — PRESS E TO REPLAY");
+    showMessage(`SLOT ${recordingSlot === 0 ? 2 : 1} SAVED — NEXT R RECORDS THE OTHER SLOT`);
   }
 
   function startReplay() {
@@ -232,18 +232,23 @@
     echo = makeBody(recordStart.x, recordStart.y);
     echo.active = true;
     echo.alpha = .45;
-    if (recordingFrames2.length > 0) {
-      replaying2 = true;
-      replayTime2 = 0;
-      replayFrame2 = 0;
-      echo2 = makeBody(recordStart2.x, recordStart2.y);
-      echo2.active = true;
-      echo2.alpha = .45;
-      echoStatus.textContent = "PLAYING 2 ECHOES";
-    } else {
-      echoStatus.textContent = "PLAYING";
+    echoStatus.textContent = "ECHO 1 PLAYING";
+    showMessage("ECHO 1 REPLAY — WATCH ITS ROUTE");
+  }
+
+  function startReplay2() {
+    if (!started || paused || recording || recordingFrames2.length === 0) {
+      if (recordingFrames2.length === 0) showMessage("RECORD SLOT 2 WITH R FIRST");
+      return;
     }
-    showMessage("ECHO REPLAY — WATCH THE GHOST");
+    replaying2 = true;
+    replayTime2 = 0;
+    replayFrame2 = 0;
+    echo2 = makeBody(recordStart2.x, recordStart2.y);
+    echo2.active = true;
+    echo2.alpha = .45;
+    echoStatus.textContent = "ECHO 2 PLAYING";
+    showMessage("ECHO 2 REPLAY — TIME ITS ENTRY");
   }
 
   function captureFrame() {
@@ -788,6 +793,7 @@
     if (!down) return;
     if (e.code === "KeyR") beginRecording();
     if (e.code === "KeyE") startReplay();
+    if (e.code === "KeyQ") startReplay2();
     if (e.code === "KeyP") paused = !paused;
   }
 
@@ -823,6 +829,9 @@
   });
   document.getElementById("touchReplay").addEventListener("pointerdown", e => {
     e.preventDefault(); startReplay();
+  });
+  document.getElementById("touchReplay2").addEventListener("pointerdown", e => {
+    e.preventDefault(); startReplay2();
   });
 
   loadStage(0);
