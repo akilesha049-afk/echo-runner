@@ -328,13 +328,25 @@
   }
 
   function updateSwitches() {
+    const onBeat = isOnBeat();
     currentStage.switches.forEach(s => {
       const target = s.kind === "player" ? player : echo;
       s.active = target.active !== false && overlap(target, s);
     });
     const playerSwitch = currentStage.switches.find(s => s.kind === "player");
     const echoSwitch = currentStage.switches.find(s => s.kind === "echo");
-    currentStage.gate.open = playerSwitch.active && echoSwitch.active;
+    const bothHeld = playerSwitch.active && echoSwitch.active;
+    if (stageIndex === 2 && bothHeld && onBeat) {
+      currentStage.gate.open = true;
+      syncHits++;
+      syncChecks++;
+      syncScore = Math.round((syncHits / Math.max(1, syncChecks)) * 100);
+      syncText.textContent = `${syncScore}%`;
+    } else if (stageIndex !== 2) {
+      currentStage.gate.open = bothHeld;
+    } else if (!bothHeld) {
+      currentStage.gate.open = false;
+    }
   }
 
   function checkHazards(body) {
@@ -450,6 +462,12 @@
       ctx.fillRect(s.x, s.y + (s.active ? 8 : 0), s.w, s.h - (s.active ? 8 : 0));
       ctx.fillStyle = s.kind === "echo" ? "#ff4d91" : "#31f7df";
       ctx.fillRect(s.x + 5, s.y + (s.active ? 8 : 0), s.w - 10, 4);
+      if (stageIndex === 2) {
+        ctx.fillStyle = isOnBeat() ? "#ffe66d" : "#809da2";
+        ctx.font = "900 10px Segoe UI";
+        ctx.textAlign = "center";
+        ctx.fillText(isOnBeat() ? "BEAT!" : "WAIT", s.x + s.w / 2, s.y - 8);
+      }
     });
 
     const gate = currentStage.gate;
