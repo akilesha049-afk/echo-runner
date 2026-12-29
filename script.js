@@ -58,6 +58,7 @@
   let messageTimer = 0;
   let stageComplete = false;
   let levelTimer = null;
+  let finalRunSeconds = 0;
 
   const stages = [
     {
@@ -126,7 +127,7 @@
     },
     {
       name: "DOUBLE PULSE",
-      hint: "Ultimate countdown: record three routes, reverse Echo 2, replay all echoes, cross moving and disappearing platforms, avoid obstacles, and synchronize all switches before 60 seconds.",
+      hint: "FINAL ECHO: record three routes, reverse Echo 2, replay all echoes, cross moving/disappearing platforms, avoid obstacles, and synchronize all four switches before 60 seconds.",
       start: { x: 45, y: 410 },
       finish: { x: 880, y: 390, w: 42, h: 70 },
       platforms: [
@@ -233,6 +234,7 @@
     syncHits = 0;
     syncChecks = 0;
     levelTimer = currentStage.timeLimit || null;
+    finalRunSeconds = 0;
     currentStage.switches.forEach(s => { s.active = false; });
     currentStage.gate.open = false;
     if (currentStage.movingPlatforms) {
@@ -699,14 +701,25 @@
         }
 
       } else {
-        showMessage("RUN COMPLETE — YOU MASTERED THE ECHO");
-        setTimeout(() => {
-          startOverlay.classList.remove("hidden");
-          startOverlay.querySelector("h2").textContent = "Echo mastered.";
-          startOverlay.querySelector("p:not(.eyebrow)").textContent = "You completed all three rhythm physics stages.";
-          startButton.textContent = "PLAY AGAIN";
-          started = false;
-        }, 1000);
+        showFinalVictory();
+      }
+
+      function showFinalVictory() {
+        paused = true;
+        levelTimer = null;
+        startOverlay.classList.remove("hidden");
+        startOverlay.querySelector(".eyebrow").textContent = "FINAL ECHO COMPLETE";
+        startOverlay.querySelector("h2").textContent = "You mastered the Echo.";
+        startOverlay.querySelector("p:not(.eyebrow)").textContent =
+          `Victory in ${finalRunSeconds.toFixed(1)} seconds. You recorded, reversed, replayed, synchronized, crossed, and escaped.`;
+        startButton.textContent = "PLAY AGAIN";
+        startButton.onclick = () => {
+          startOverlay.classList.add("hidden");
+          startButton.onclick = null;
+          paused = false;
+          started = true;
+          loadStage(0);
+        };
       }
 
       function showLevelComplete() {
@@ -751,6 +764,9 @@
       return;
     }
     musicTime += dt;
+    if (stageIndex === 2 && levelTimer !== null) {
+      finalRunSeconds += dt;
+    }
     updateTimer(dt);
     const beat = Math.floor(musicTime / BEAT_SECONDS) + 1;
     if (beat !== lastBeat) {
