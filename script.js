@@ -411,21 +411,6 @@
           setTimeout(() => loadStage(stageIndex + 1), 1400);
         }
 
-        function updateTimer(dt) {
-          if (levelTimer === null || stageComplete || paused) return;
-          levelTimer -= dt;
-          timerText.textContent = `${Math.max(0, levelTimer).toFixed(1)} SEC`;
-          if (levelTimer <= 0) {
-            levelTimer = 0;
-            timerText.textContent = "0.0 SEC";
-            showMessage("TIME UP — LEVEL 2 RESET");
-            paused = true;
-            setTimeout(() => {
-              paused = false;
-              loadStage(1);
-            }, 1200);
-          }
-        }
       } else {
         showMessage("RUN COMPLETE — YOU MASTERED THE ECHO");
         setTimeout(() => {
@@ -452,6 +437,22 @@
           loadStage(1);
         };
       }
+    }
+  }
+
+  function updateTimer(dt) {
+    if (levelTimer === null || stageComplete || paused) return;
+    levelTimer -= dt;
+    timerText.textContent = `${Math.max(0, levelTimer).toFixed(1)} SEC`;
+    if (levelTimer <= 0) {
+      levelTimer = 0;
+      timerText.textContent = "0.0 SEC";
+      showMessage("TIME UP — LEVEL 2 RESET");
+      paused = true;
+      setTimeout(() => {
+        paused = false;
+        loadStage(1);
+      }, 1200);
     }
   }
 
