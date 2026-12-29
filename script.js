@@ -77,7 +77,7 @@
         { x: 535, y: 313, w: 50, h: 22, kind: "echo" }
       ],
       gate: { x: 780, y: 270, w: 24, h: 205 },
-      hazards: [{ x: 420, y: 460, w: 60, h: 15, kind: "spike" }],
+      hazards: [],
       echoStart: { x: 55, y: 410 }
     },
     {
@@ -672,13 +672,22 @@
 
   function checkHazards(body) {
     for (const h of currentStage.hazards) {
-      if (overlap(body, h)) respawn(body);
+      if (overlap(body, h)) {
+        respawn(body);
+        if (body === player) showMessage("SPIKE — BACK TO START");
+      }
     }
     for (const o of currentStage.movingObstacles || []) {
-      if (overlap(body, o)) respawn(body);
+      if (overlap(body, o)) {
+        respawn(body);
+        if (body === player) showMessage("OBSTACLE — BACK TO START");
+      }
     }
     for (const b of getRotatingBarrierHitboxes()) {
-      if (overlap(body, b)) respawn(body);
+      if (overlap(body, b)) {
+        respawn(body);
+        if (body === player) showMessage("BARRIER — BACK TO START");
+      }
     }
   }
 
