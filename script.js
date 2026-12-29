@@ -94,8 +94,7 @@
       switches: [
         { x: 115, y: 453, w: 50, h: 22, kind: "player" },
         { x: 575, y: 278, w: 50, h: 22, kind: "echo" },
-        { x: 650, y: 453, w: 50, h: 22, kind: "echo2" },
-        { x: 795, y: 453, w: 50, h: 22, kind: "echo3" }
+        { x: 650, y: 453, w: 50, h: 22, kind: "echo2" }
       ],
       gate: { x: 790, y: 290, w: 24, h: 185 },
       hazards: [
@@ -135,13 +134,14 @@
         { x: 205, y: 390, w: 62, h: 18 },
         { x: 350, y: 325, w: 58, h: 18 },
         { x: 510, y: 390, w: 58, h: 18 },
-        { x: 690, y: 330, w: 62, h: 18 },
+        { x: 690, y: 330, baseX: 690, baseY: 330, w: 62, h: 18 },
         { x: 765, y: 430, w: 45, h: 18 }
       ],
       switches: [
         { x: 120, y: 453, w: 50, h: 22, kind: "player" },
         { x: 720, y: 308, w: 50, h: 22, kind: "echo" },
-        { x: 650, y: 453, w: 50, h: 22, kind: "echo2" }
+        { x: 650, y: 453, w: 50, h: 22, kind: "echo2" },
+        { x: 795, y: 453, w: 50, h: 22, kind: "echo3" }
       ],
       gate: { x: 820, y: 275, w: 24, h: 200 },
       hazards: [
@@ -149,7 +149,7 @@
         { x: 450, y: 460, w: 55, h: 15, kind: "spike" },
         { x: 610, y: 460, w: 55, h: 15, kind: "spike" },
         { x: 275, y: 350, w: 30, h: 15, kind: "spike" },
-        { x: 570, y: 350, w: 30, h: 15, kind: "spike" }
+        { x: 570, y: 350, baseY: 350, w: 30, h: 15, kind: "spike" }
       ],
       rotatingBarriers: [
         { cx: 360, cy: 410, length: 115, thickness: 16, speed: 1.1, phase: 0 },
@@ -159,6 +159,12 @@
         { x: 260, y: 340, baseX: 260, baseY: 340, w: 34, h: 34, axis: "x", range: 85, speed: 1.25 },
         { x: 525, y: 255, baseX: 525, baseY: 255, w: 34, h: 34, axis: "y", range: 55, speed: 1.55 }
       ],
+      dynamicGeometry: {
+        transformCycle: 4,
+        platformShift: { x: 95, y: 55 },
+        hazardShift: { y: 35 },
+        barrierRadiusShift: 35
+      },
       echoStart: { x: 45, y: 410 }
     }
 
@@ -540,6 +546,24 @@
           });
         }
 
+        function updateDynamicGeometry() {
+          if (!currentStage.dynamicGeometry) return;
+          const config = currentStage.dynamicGeometry;
+          const phase = (musicTime % config.transformCycle) / config.transformCycle;
+          const pulse = Math.sin(phase * Math.PI * 2);
+          const platform = currentStage.platforms.find(p => p.baseX === 690);
+          if (platform) {
+            platform.x = platform.baseX + pulse * config.platformShift.x;
+            platform.y = platform.baseY + Math.cos(phase * Math.PI * 2) * config.platformShift.y;
+          }
+          const hazard = currentStage.hazards.find(h => h.baseY === 350);
+          if (hazard) hazard.y = hazard.baseY + pulse * config.hazardShift.y;
+          currentStage.rotatingBarriers.forEach((b, index) => {
+            const baseLength = index === 0 ? 115 : 95;
+            b.length = baseLength + pulse * config.barrierRadiusShift;
+          });
+        }
+
         function getRotatingBarrierHitboxes() {
           if (!currentStage.rotatingBarriers) return [];
           return currentStage.rotatingBarriers.map(b => {
@@ -724,6 +748,7 @@
 
     updateMovingPlatforms();
     updateMovingObstacles();
+    updateDynamicGeometry();
     updateDisappearingPlatforms();
     carryOnMovingPlatforms(player);
     carryOnMovingPlatforms(echo);
@@ -809,6 +834,15 @@
       ctx.fillStyle = "#31f7df";
       ctx.fillRect(p.x, p.y, p.w, 3);
     });
+
+    if (currentStage.dynamicGeometry) {
+      const phase = (musicTime % currentStage.dynamicGeometry.transformCycle) /
+        currentStage.dynamicGeometry.transformCycle;
+      ctx.fillStyle = "rgba(49,247,223,.18)";
+      ctx.fillRect(0, 70 + phase * 390, W, 2);
+      ctx.fillStyle = "rgba(255,230,109,.22)";
+      ctx.fillRect(0, 460 - phase * 390, W, 2);
+    }
 
     if (currentStage.movingPlatforms) {
       currentStage.movingPlatforms.forEach(p => {
