@@ -35,8 +35,10 @@
   let recordingTime = 0;
   let recordingFrames = [];
   let recordingFrames2 = [];
+  let recordingFrames3 = [];
   let recordStart = null;
   let recordStart2 = null;
+  let recordStart3 = null;
   let recordingSlot = 0;
   let replaying = false;
   let replayTime = 0;
@@ -46,6 +48,9 @@
   let replayFrame2 = 0;
   let replayReverse2 = false;
   let echo2ReversedReplay = false;
+  let replaying3 = false;
+  let replayTime3 = 0;
+  let replayFrame3 = 0;
   let reverseSequence = [];
   let syncScore = 0;
   let syncHits = 0;
@@ -89,7 +94,8 @@
       switches: [
         { x: 115, y: 453, w: 50, h: 22, kind: "player" },
         { x: 575, y: 278, w: 50, h: 22, kind: "echo" },
-        { x: 650, y: 453, w: 50, h: 22, kind: "echo2" }
+        { x: 650, y: 453, w: 50, h: 22, kind: "echo2" },
+        { x: 795, y: 453, w: 50, h: 22, kind: "echo3" }
       ],
       gate: { x: 790, y: 290, w: 24, h: 185 },
       hazards: [
@@ -121,7 +127,7 @@
     },
     {
       name: "DOUBLE PULSE",
-      hint: "Record two routes. Replay both echoes; each echo must hold its own switch on the beat.",
+      hint: "Record three routes. Replay all three echoes; each echo must hold its own switch on the beat.",
       start: { x: 45, y: 410 },
       finish: { x: 880, y: 390, w: 42, h: 70 },
       platforms: [
@@ -165,6 +171,7 @@
   let player;
   let echo;
   let echo2;
+  let echo3;
   let currentStage;
 
   function makeBody(x, y, w = 28, h = 42) {
@@ -181,12 +188,17 @@
     echo2 = makeBody(currentStage.echoStart.x, currentStage.echoStart.y);
     echo2.active = false;
     echo2.alpha = .45;
+    echo3 = makeBody(currentStage.echoStart.x, currentStage.echoStart.y);
+    echo3.active = false;
+    echo3.alpha = .45;
     recording = false;
     recordingFrames = [];
     recordingFrames2 = [];
+    recordingFrames3 = [];
     recordingTime = 0;
     recordStart = null;
     recordStart2 = null;
+    recordStart3 = null;
     recordingSlot = 0;
     replaying = false;
     replayTime = 0;
@@ -194,6 +206,9 @@
     replaying2 = false;
     replayTime2 = 0;
     replayFrame2 = 0;
+    replaying3 = false;
+    replayTime3 = 0;
+    replayFrame3 = 0;
     replayReverse2 = false;
     echo2ReversedReplay = false;
     reverseSequence = [];
@@ -235,9 +250,12 @@
     if (slot === 0) {
       recordingFrames = [];
       recordStart = { x: player.x, y: player.y };
-    } else {
+    } else if (slot === 1) {
       recordingFrames2 = [];
       recordStart2 = { x: player.x, y: player.y };
+    } else {
+      recordingFrames3 = [];
+      recordStart3 = { x: player.x, y: player.y };
     }
     recordingTime = 0;
     const seconds = getRecordSeconds();
@@ -248,9 +266,9 @@
   function stopRecording() {
     recording = false;
     recordStatus.textContent = "SAVED";
-    const frames = recordingSlot === 0 ? recordingFrames : recordingFrames2;
+    const frames = recordingSlot === 0 ? recordingFrames : recordingSlot === 1 ? recordingFrames2 : recordingFrames3;
     echoStatus.textContent = `SLOT ${recordingSlot + 1}: ${frames.length} FRAMES`;
-    recordingSlot = recordingSlot === 0 ? 1 : 0;
+    recordingSlot = (recordingSlot + 1) % 3;
     showMessage(`SLOT ${recordingSlot === 0 ? 2 : 1} SAVED — NEXT R RECORDS THE OTHER SLOT`);
   }
 
@@ -271,6 +289,21 @@
 
   function startReplay2() {
     startReplay2Direction(false);
+  }
+
+  function startReplay3() {
+    if (!started || paused || recording || recordingFrames3.length === 0) {
+      if (recordingFrames3.length === 0) showMessage("RECORD SLOT 3 WITH R FIRST");
+      return;
+    }
+    replaying3 = true;
+    replayTime3 = 0;
+    replayFrame3 = 0;
+    echo3 = makeBody(recordStart3.x, recordStart3.y);
+    echo3.active = true;
+    echo3.alpha = .45;
+    echoStatus.textContent = "ECHO 3 PLAYING";
+    showMessage("ECHO 3 REPLAY — WATCH ITS ROUTE");
   }
 
   function startReplay2Reverse() {
@@ -306,6 +339,7 @@
   function startReplayBoth() {
     startReplay();
     startReplay2();
+    startReplay3();
   }
 
   function captureFrame() {
@@ -316,7 +350,7 @@
       crouch: !!(keys.ArrowDown || keys.KeyS),
       beat: isOnBeat()
     };
-    (recordingSlot === 0 ? recordingFrames : recordingFrames2).push(frame);
+    (recordingSlot === 0 ? recordingFrames : recordingSlot === 1 ? recordingFrames2 : recordingFrames3).push(frame);
   }
 
   function isOnBeat() {
@@ -359,6 +393,24 @@
         const frame = recordingFrames2[replayFrame2];
         applyInput(echo2, frame, dt);
         replayFrame2--;
+      }
+
+      function replayFrameAt3(dt) {
+        if (!replaying3) return;
+        replayTime3 += dt;
+        const targetFrame = Math.floor(replayTime3 / (1 / 60));
+        while (replayFrame3 < targetFrame && replayFrame3 < recordingFrames3.length) {
+          applyInput(echo3, recordingFrames3[replayFrame3], dt);
+          replayFrame3++;
+        }
+        if (replayFrame3 >= recordingFrames3.length) {
+          replaying3 = false;
+          echo3.active = false;
+          if (!replaying && !replaying2 && !replaying3) {
+            echoStatus.textContent = "REPLAYED";
+            showMessage("THREE ECHOES COMPLETE");
+          }
+        }
       }
     } else {
       while (replayFrame2 < targetFrame && replayFrame2 < recordingFrames2.length) {
@@ -541,15 +593,19 @@
   function updateSwitches() {
     const onBeat = isOnBeat();
     currentStage.switches.forEach(s => {
-      const target = s.kind === "player" ? player : s.kind === "echo" ? echo : echo2;
+      const target = s.kind === "player" ? player : s.kind === "echo" ? echo :
+        s.kind === "echo2" ? echo2 : echo3;
       s.active = target.active !== false && overlap(target, s);
     });
     const playerSwitch = currentStage.switches.find(s => s.kind === "player");
     const echoSwitch = currentStage.switches.find(s => s.kind === "echo");
     const echo2Switch = currentStage.switches.find(s => s.kind === "echo2");
+    const echo3Switch = currentStage.switches.find(s => s.kind === "echo3");
     const bothHeld = playerSwitch.active && echoSwitch.active;
     const tripleHeld = bothHeld && echo2Switch && echo2Switch.active;
-    if ((stageIndex === 2 || currentStage.finalChallenge) && tripleHeld && onBeat &&
+    const quadHeld = tripleHeld && echo3Switch && echo3Switch.active;
+    const finalHeld = currentStage.finalChallenge ? tripleHeld : quadHeld;
+    if ((stageIndex === 2 || currentStage.finalChallenge) && finalHeld && onBeat &&
       (stageIndex !== 2 || echo2ReversedReplay)) {
       currentStage.gate.open = true;
       syncHits++;
@@ -558,7 +614,7 @@
       syncText.textContent = `${syncScore}%`;
     } else if (stageIndex !== 2 && !currentStage.finalChallenge) {
       currentStage.gate.open = bothHeld;
-    } else if (!tripleHeld) {
+    } else if (!finalHeld) {
       currentStage.gate.open = false;
     } else {
       currentStage.gate.open = false;
@@ -677,12 +733,15 @@
     updateRecording(dt);
     replayFrameAt(dt);
     replayFrameAt2(dt);
+    replayFrameAt3(dt);
     if (replaying) updateBody(echo, dt);
     if (replaying2) updateBody(echo2, dt);
+    if (replaying3) updateBody(echo3, dt);
     updateSwitches();
     checkHazards(player);
     checkHazards(echo);
     checkHazards(echo2);
+    checkHazards(echo3);
     checkFinish();
   }
 
@@ -881,6 +940,7 @@
 
     if (echo.active) drawBody(echo, true);
     if (echo2.active) drawBody(echo2, true, true);
+    if (echo3.active) drawBody(echo3, true, false, true);
     drawBody(player, false);
     drawRecordingIndicator();
 
@@ -906,28 +966,30 @@
     }
   }
 
-  function drawBody(body, isEcho, isEcho2 = false) {
+  function drawBody(body, isEcho, isEcho2 = false, isEcho3 = false) {
     ctx.save();
     ctx.globalAlpha = isEcho ? .68 : 1;
     if (isEcho) {
       const glow = 18 + 8 * Math.sin(musicTime * Math.PI * 4);
-      ctx.shadowColor = isEcho2 ? "#ffe66d" : "#ff4d91";
+      ctx.shadowColor = isEcho3 ? "#31f7df" : isEcho2 ? "#ffe66d" : "#ff4d91";
       ctx.shadowBlur = glow;
-      ctx.strokeStyle = isEcho2 ? "rgba(255,230,109,.45)" : "rgba(255,77,145,.45)";
+      ctx.strokeStyle = isEcho3 ? "rgba(49,247,223,.45)" :
+        isEcho2 ? "rgba(255,230,109,.45)" : "rgba(255,77,145,.45)";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(body.x + body.w / 2, body.y + body.h / 2, 28 + glow * .25, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = isEcho2 ? "#ffe66d" : isEcho ? "#ff4d91" : "#31f7df";
+    ctx.fillStyle = isEcho3 ? "#31f7df" : isEcho2 ? "#ffe66d" : isEcho ? "#ff4d91" : "#31f7df";
     ctx.fillRect(body.x, body.y, body.w, body.h);
-    ctx.fillStyle = isEcho2 ? "#fff4a8" : isEcho ? "#ffc0da" : "#071014";
+    ctx.fillStyle = isEcho3 ? "#bafff6" : isEcho2 ? "#fff4a8" : isEcho ? "#ffc0da" : "#071014";
     ctx.fillRect(body.x + (body.facing > 0 ? 18 : 5), body.y + 9, 5, 5);
-    ctx.fillStyle = isEcho2 ? "#ffe66d" : isEcho ? "#ff4d91" : "#31f7df";
+    ctx.fillStyle = isEcho3 ? "#31f7df" : isEcho2 ? "#ffe66d" : isEcho ? "#ff4d91" : "#31f7df";
     ctx.fillRect(body.x + 4, body.y + body.h - 5, body.w - 8, 5);
     if (isEcho) {
       ctx.shadowBlur = 0;
-      ctx.fillStyle = isEcho2 ? "rgba(255,244,168,.75)" : "rgba(255,192,218,.75)";
+      ctx.fillStyle = isEcho3 ? "rgba(186,255,246,.75)" :
+        isEcho2 ? "rgba(255,244,168,.75)" : "rgba(255,192,218,.75)";
       ctx.fillRect(body.x - 8, body.y + body.h - 2, 5, 3);
       ctx.fillRect(body.x - 15, body.y + body.h - 1, 3, 2);
     }
@@ -972,6 +1034,7 @@
     if (e.code === "KeyE") startReplayBoth();
     if (e.code === "KeyQ") startReplay();
     if (e.code === "KeyF") startReplay2();
+    if (e.code === "KeyC") startReplay3();
     if (e.code === "KeyX") startReplay2Reverse();
     if (e.code === "KeyP") paused = !paused;
   }
@@ -1014,6 +1077,9 @@
   });
   document.getElementById("touchEcho2").addEventListener("pointerdown", e => {
     e.preventDefault(); startReplay2();
+  });
+  document.getElementById("touchEcho3").addEventListener("pointerdown", e => {
+    e.preventDefault(); startReplay3();
   });
   document.getElementById("touchReverse2").addEventListener("pointerdown", e => {
     e.preventDefault(); startReplay2Reverse();
