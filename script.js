@@ -108,7 +108,7 @@
     },
     {
       name: "DOUBLE PULSE",
-      hint: "Observe both routes. Replay echo 1 with E, echo 2 with Q, and synchronize all three switches.",
+      hint: "The final gate needs both the player and echo on switches at the exact same beat.",
       start: { x: 45, y: 410 },
       finish: { x: 880, y: 390, w: 42, h: 70 },
       platforms: [
