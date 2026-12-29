@@ -11,6 +11,7 @@
   const recordStatus = document.getElementById("recordStatus");
   const echoStatus = document.getElementById("echoStatus");
   const syncText = document.getElementById("syncText");
+  const timerText = document.getElementById("timerText");
   const beatText = document.getElementById("beatText");
   const beatMarker = document.getElementById("beatMarker");
 
@@ -42,6 +43,7 @@
   let syncChecks = 0;
   let messageTimer = 0;
   let stageComplete = false;
+  let levelTimer = null;
 
   const stages = [
     {
@@ -91,6 +93,7 @@
         { x: 585, y: 385, baseX: 585, baseY: 385, w: 80, h: 18, axis: "y", range: 65, speed: 1.45 }
       ],
       replayOnlyMovingPlatforms: true,
+      timeLimit: 45,
       echoStart: { x: 45, y: 410 }
     },
     {
@@ -145,6 +148,7 @@
     syncScore = 0;
     syncHits = 0;
     syncChecks = 0;
+    levelTimer = currentStage.timeLimit || null;
     currentStage.switches.forEach(s => { s.active = false; });
     currentStage.gate.open = false;
     if (currentStage.movingPlatforms) {
@@ -160,6 +164,7 @@
     recordStatus.textContent = "READY";
     echoStatus.textContent = "EMPTY";
     syncText.textContent = "0%";
+    timerText.textContent = levelTimer ? `${levelTimer.toFixed(1)} SEC` : "--";
     showMessage(currentStage.hint);
   }
 
@@ -405,6 +410,22 @@
           showMessage("STAGE CLEAR — NEXT ECHO");
           setTimeout(() => loadStage(stageIndex + 1), 1400);
         }
+
+        function updateTimer(dt) {
+          if (levelTimer === null || stageComplete || paused) return;
+          levelTimer -= dt;
+          timerText.textContent = `${Math.max(0, levelTimer).toFixed(1)} SEC`;
+          if (levelTimer <= 0) {
+            levelTimer = 0;
+            timerText.textContent = "0.0 SEC";
+            showMessage("TIME UP — LEVEL 2 RESET");
+            paused = true;
+            setTimeout(() => {
+              paused = false;
+              loadStage(1);
+            }, 1200);
+          }
+        }
       } else {
         showMessage("RUN COMPLETE — YOU MASTERED THE ECHO");
         setTimeout(() => {
@@ -437,6 +458,7 @@
   function update(dt) {
     if (!started || paused) return;
     musicTime += dt;
+    updateTimer(dt);
     const beat = Math.floor(musicTime / BEAT_SECONDS) + 1;
     if (beat !== lastBeat) {
       lastBeat = beat;
