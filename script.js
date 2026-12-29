@@ -65,7 +65,7 @@
     },
     {
       name: "NEON DISTRICT",
-      hint: "Use the echo to hold the far switch while you cross the broken bridge.",
+      hint: "Record the route, replay it, and use the moving platforms while the echo runs.",
       start: { x: 45, y: 410 },
       finish: { x: 875, y: 380, w: 42, h: 80 },
       platforms: [
@@ -90,6 +90,7 @@
         { x: 245, y: 365, baseX: 245, baseY: 365, w: 85, h: 18, axis: "x", range: 70, speed: 1.15 },
         { x: 585, y: 385, baseX: 585, baseY: 385, w: 80, h: 18, axis: "y", range: 65, speed: 1.45 }
       ],
+      replayOnlyMovingPlatforms: true,
       echoStart: { x: 45, y: 410 }
     },
     {
@@ -316,7 +317,8 @@
         }
 
         function getCollisionPlatforms() {
-          const moving = currentStage.movingPlatforms || [];
+          const movingAll = currentStage.movingPlatforms || [];
+          const moving = currentStage.replayOnlyMovingPlatforms && !replaying ? [] : movingAll;
           if (replaying && currentStage.replayPlatform) {
             return [...currentStage.platforms, ...moving, currentStage.replayPlatform];
           }
@@ -336,6 +338,7 @@
 
         function carryOnMovingPlatforms(body) {
           if (!currentStage.movingPlatforms || !body.grounded) return;
+          if (currentStage.replayOnlyMovingPlatforms && !replaying) return;
           currentStage.movingPlatforms.forEach(p => {
             const onTop = body.x < p.x + p.w && body.x + body.w > p.x &&
               Math.abs(body.y + body.h - p.y) < 8;
@@ -514,6 +517,8 @@
 
     if (currentStage.movingPlatforms) {
       currentStage.movingPlatforms.forEach(p => {
+        const active = !currentStage.replayOnlyMovingPlatforms || replaying;
+        ctx.globalAlpha = active ? 1 : .24;
         ctx.fillStyle = stageIndex === 1 ? "#69236d" : "#1d3439";
         ctx.fillRect(p.x, p.y, p.w, p.h);
         ctx.fillStyle = stageIndex === 1 ? "#ff4d91" : "#31f7df";
@@ -521,6 +526,13 @@
         ctx.shadowBlur = 12;
         ctx.fillRect(p.x, p.y, p.w, 3);
         ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+        if (!active) {
+          ctx.fillStyle = "#809da2";
+          ctx.font = "900 9px Segoe UI";
+          ctx.textAlign = "center";
+          ctx.fillText("REPLAY REQUIRED", p.x + p.w / 2, p.y - 8);
+        }
       });
     }
 
