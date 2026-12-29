@@ -463,13 +463,29 @@
 
   function drawBody(body, isEcho) {
     ctx.save();
-    ctx.globalAlpha = isEcho ? .42 : 1;
+    ctx.globalAlpha = isEcho ? .68 : 1;
+    if (isEcho) {
+      const glow = 18 + 8 * Math.sin(musicTime * Math.PI * 4);
+      ctx.shadowColor = "#ff4d91";
+      ctx.shadowBlur = glow;
+      ctx.strokeStyle = "rgba(255,77,145,.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(body.x + body.w / 2, body.y + body.h / 2, 28 + glow * .25, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.fillStyle = isEcho ? "#ff4d91" : "#31f7df";
     ctx.fillRect(body.x, body.y, body.w, body.h);
     ctx.fillStyle = isEcho ? "#ffc0da" : "#071014";
     ctx.fillRect(body.x + (body.facing > 0 ? 18 : 5), body.y + 9, 5, 5);
     ctx.fillStyle = isEcho ? "#ff4d91" : "#31f7df";
     ctx.fillRect(body.x + 4, body.y + body.h - 5, body.w - 8, 5);
+    if (isEcho) {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(255,192,218,.75)";
+      ctx.fillRect(body.x - 8, body.y + body.h - 2, 5, 3);
+      ctx.fillRect(body.x - 15, body.y + body.h - 1, 3, 2);
+    }
     ctx.restore();
   }
 
