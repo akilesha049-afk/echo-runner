@@ -126,7 +126,7 @@
     },
     {
       name: "DOUBLE PULSE",
-      hint: "Record three routes. Replay all three echoes; each echo must hold its own switch on the beat.",
+      hint: "Ultimate countdown: record three routes, reverse Echo 2, replay all echoes, cross moving and disappearing platforms, avoid obstacles, and synchronize all switches before 60 seconds.",
       start: { x: 45, y: 410 },
       finish: { x: 880, y: 390, w: 42, h: 70 },
       platforms: [
@@ -136,6 +136,15 @@
         { x: 510, y: 390, w: 58, h: 18 },
         { x: 690, y: 330, baseX: 690, baseY: 330, w: 62, h: 18 },
         { x: 765, y: 430, w: 45, h: 18 }
+      ],
+      movingPlatforms: [
+        { x: 285, y: 275, baseX: 285, baseY: 275, w: 72, h: 18, axis: "x", range: 62, speed: 1.2 },
+        { x: 560, y: 255, baseX: 560, baseY: 255, w: 72, h: 18, axis: "y", range: 52, speed: 1.55 }
+      ],
+      disappearingPlatforms: [
+        { x: 255, y: 355, w: 58, h: 18, cycle: 2.2, visibleFor: 1.25 },
+        { x: 420, y: 295, w: 58, h: 18, cycle: 2.2, visibleFor: 1.25 },
+        { x: 595, y: 355, w: 58, h: 18, cycle: 2.2, visibleFor: 1.25 }
       ],
       switches: [
         { x: 120, y: 453, w: 50, h: 22, kind: "player" },
@@ -165,6 +174,7 @@
         hazardShift: { y: 35 },
         barrierRadiusShift: 35
       },
+      timeLimit: 60,
       echoStart: { x: 45, y: 410 }
     }
 
@@ -724,11 +734,12 @@
     if (levelTimer <= 0) {
       levelTimer = 0;
       timerText.textContent = "0.0 SEC";
-      showMessage("TIME UP — LEVEL 2 RESET");
+      const level = stageIndex + 1;
+      showMessage(`TIME UP — LEVEL ${level} RESET`);
       paused = true;
       setTimeout(() => {
         paused = false;
-        loadStage(1);
+        loadStage(stageIndex);
       }, 1200);
     }
   }
