@@ -129,6 +129,14 @@
         { x: 450, y: 460, w: 55, h: 15, kind: "spike" },
         { x: 610, y: 460, w: 55, h: 15, kind: "spike" }
       ],
+      rotatingBarriers: [
+        { cx: 360, cy: 410, length: 115, thickness: 16, speed: 1.1, phase: 0 },
+        { cx: 605, cy: 405, length: 95, thickness: 16, speed: -1.35, phase: 1.2 }
+      ],
+      movingObstacles: [
+        { x: 260, y: 340, baseX: 260, baseY: 340, w: 34, h: 34, axis: "x", range: 85, speed: 1.25 },
+        { x: 525, y: 255, baseX: 525, baseY: 255, w: 34, h: 34, axis: "y", range: 55, speed: 1.55 }
+      ],
       echoStart: { x: 45, y: 410 }
     }
   ];
@@ -418,6 +426,35 @@
           });
         }
 
+        function updateMovingObstacles() {
+          if (!currentStage.movingObstacles) return;
+          currentStage.movingObstacles.forEach(o => {
+            const offset = Math.sin(musicTime * o.speed) * o.range;
+            o.x = o.axis === "x" ? o.baseX + offset : o.baseX;
+            o.y = o.axis === "y" ? o.baseY + offset : o.baseY;
+          });
+        }
+
+        function getRotatingBarrierHitboxes() {
+          if (!currentStage.rotatingBarriers) return [];
+          return currentStage.rotatingBarriers.map(b => {
+            const angle = musicTime * b.speed + b.phase;
+            const dx = Math.cos(angle) * b.length / 2;
+            const dy = Math.sin(angle) * b.length / 2;
+            return {
+              x: b.cx - Math.abs(dx) - b.thickness / 2,
+              y: b.cy - Math.abs(dy) - b.thickness / 2,
+              w: Math.abs(dx) * 2 + b.thickness,
+              h: Math.abs(dy) * 2 + b.thickness,
+              angle,
+              cx: b.cx,
+              cy: b.cy,
+              length: b.length,
+              thickness: b.thickness
+            };
+          });
+        }
+
         function carryOnMovingPlatforms(body) {
           if (!currentStage.movingPlatforms || !body.grounded) return;
           if (currentStage.replayOnlyMovingPlatforms && !replaying) return;
@@ -475,6 +512,12 @@
   function checkHazards(body) {
     for (const h of currentStage.hazards) {
       if (overlap(body, h)) respawn(body);
+    }
+    for (const o of currentStage.movingObstacles || []) {
+      if (overlap(body, o)) respawn(body);
+    }
+    for (const b of getRotatingBarrierHitboxes()) {
+      if (overlap(body, b)) respawn(body);
     }
   }
 
@@ -549,6 +592,7 @@
     beatMarker.style.left = `${markerPos}%`;
 
     updateMovingPlatforms();
+    updateMovingObstacles();
     updateDisappearingPlatforms();
     carryOnMovingPlatforms(player);
     carryOnMovingPlatforms(echo);
@@ -688,6 +732,32 @@
         ctx.lineTo(h.x + (i + 1) * 15, h.y + h.h);
         ctx.fill();
       }
+    });
+
+    if (currentStage.movingObstacles) {
+      currentStage.movingObstacles.forEach(o => {
+        ctx.fillStyle = "#ff4d91";
+        ctx.shadowColor = "#ff4d91";
+        ctx.shadowBlur = 14;
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#ffc0da";
+        ctx.fillRect(o.x + 7, o.y + 7, o.w - 14, o.h - 14);
+      });
+    }
+
+    getRotatingBarrierHitboxes().forEach(b => {
+      ctx.save();
+      ctx.translate(b.cx, b.cy);
+      ctx.rotate(b.angle);
+      ctx.fillStyle = "#ffe66d";
+      ctx.shadowColor = "#ffe66d";
+      ctx.shadowBlur = 12;
+      ctx.fillRect(-b.length / 2, -b.thickness / 2, b.length, b.thickness);
+      ctx.fillStyle = "#fff4a8";
+      ctx.fillRect(-b.length / 2 + 8, -3, b.length - 16, 6);
+      ctx.restore();
+      ctx.shadowBlur = 0;
     });
 
     currentStage.switches.forEach(s => {
