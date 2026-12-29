@@ -46,6 +46,7 @@
   let replayFrame2 = 0;
   let replayReverse2 = false;
   let echo2ReversedReplay = false;
+  let reverseSequence = [];
   let syncScore = 0;
   let syncHits = 0;
   let syncChecks = 0;
@@ -195,6 +196,7 @@
     replayFrame2 = 0;
     replayReverse2 = false;
     echo2ReversedReplay = false;
+    reverseSequence = [];
     stageComplete = false;
     syncScore = 0;
     syncHits = 0;
@@ -285,6 +287,15 @@
     replayReverse2 = reverse;
     replayFrame2 = reverse ? recordingFrames2.length - 1 : 0;
     echo2ReversedReplay = reverse;
+    if (reverse) {
+      reverseSequence = recordingFrames2.map((frame, index) => ({
+        index,
+        left: frame.left,
+        right: frame.right,
+        jump: frame.jump,
+        crouch: frame.crouch
+      })).reverse();
+    }
     echo2 = makeBody(recordStart2.x, recordStart2.y);
     echo2.active = true;
     echo2.alpha = .45;
@@ -345,12 +356,14 @@
     const targetFrame = Math.floor(replayTime2 / (1 / 60));
     if (replayReverse2) {
       while (replayFrame2 >= 0 && replayFrame2 > recordingFrames2.length - 1 - targetFrame) {
-        applyInput(echo2, recordingFrames2[replayFrame2], dt);
+        const frame = recordingFrames2[replayFrame2];
+        applyInput(echo2, frame, dt);
         replayFrame2--;
       }
     } else {
       while (replayFrame2 < targetFrame && replayFrame2 < recordingFrames2.length) {
-        applyInput(echo2, recordingFrames2[replayFrame2], dt);
+        const frame = recordingFrames2[replayFrame2];
+        applyInput(echo2, frame, dt);
         replayFrame2++;
       }
     }
@@ -875,6 +888,22 @@
     ctx.font = "700 12px Segoe UI";
     ctx.textAlign = "left";
     ctx.fillText(currentStage.hint, 24, 24);
+
+    if (stageIndex === 2 && reverseSequence.length > 0) {
+      ctx.fillStyle = "rgba(7,13,16,.92)";
+      ctx.fillRect(24, 45, 360, 34);
+      ctx.fillStyle = "#ffe66d";
+      ctx.font = "900 10px Segoe UI";
+      ctx.textAlign = "left";
+      ctx.fillText("REVERSE ORDER", 34, 67);
+      const maxSteps = Math.min(12, reverseSequence.length);
+      for (let i = 0; i < maxSteps; i++) {
+        const step = reverseSequence[i];
+        const action = step.jump ? "J" : step.crouch ? "C" : step.left ? "L" : step.right ? "R" : "•";
+        ctx.fillStyle = i === 0 ? "#ff4d91" : "#31f7df";
+        ctx.fillText(`${i + 1}:${action}`, 130 + i * 20, 67);
+      }
+    }
   }
 
   function drawBody(body, isEcho, isEcho2 = false) {
