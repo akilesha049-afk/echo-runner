@@ -1,0 +1,512 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const startOverlay = document.getElementById("startOverlay");
+  const startButton = document.getElementById("startButton");
+  const messageEl = document.getElementById("message");
+  const stageLabel = document.getElementById("stageLabel");
+  const stageName = document.getElementById("stageName");
+  const recordStatus = document.getElementById("recordStatus");
+  const echoStatus = document.getElementById("echoStatus");
+  const syncText = document.getElementById("syncText");
+  const beatText = document.getElementById("beatText");
+  const beatMarker = document.getElementById("beatMarker");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const BPM = 118;
+  const BEAT_SECONDS = 60 / BPM;
+  const RECORD_SECONDS = 6;
+  const GRAVITY = 1700;
+  const MOVE_SPEED = 270;
+  const JUMP_SPEED = 610;
+  const keys = {};
+  let started = false;
+  let paused = false;
+  let stageIndex = 0;
+  let lastTime = 0;
+  let musicTime = 0;
+  let beatCount = 1;
+  let lastBeat = -1;
+  let recording = false;
+  let recordingTime = 0;
+  let recordingFrames = [];
+  let recordStart = null;
+  let replaying = false;
+  let replayTime = 0;
+  let replayFrame = 0;
+  let syncScore = 0;
+  let syncHits = 0;
+  let syncChecks = 0;
+  let messageTimer = 0;
+  let stageComplete = false;
+
+  const stages = [
+    {
+      name: "FIRST ECHO",
+      hint: "Record a route to the far switch, then replay it while you stand on the near switch.",
+      start: { x: 55, y: 410 },
+      finish: { x: 885, y: 390, w: 42, h: 70 },
+      platforms: [
+        { x: 0, y: 475, w: 960, h: 65 },
+        { x: 270, y: 390, w: 120, h: 18 },
+        { x: 510, y: 335, w: 110, h: 18 },
+        { x: 690, y: 400, w: 120, h: 18 }
+      ],
+      switches: [
+        { x: 145, y: 453, w: 50, h: 22, kind: "player" },
+        { x: 535, y: 313, w: 50, h: 22, kind: "echo" }
+      ],
+      gate: { x: 780, y: 270, w: 24, h: 205 },
+      hazards: [{ x: 420, y: 460, w: 60, h: 15, kind: "spike" }],
+      echoStart: { x: 55, y: 410 }
+    },
+    {
+      name: "BEAT BRIDGE",
+      hint: "Use the echo to hold the far switch while you cross the broken bridge.",
+      start: { x: 45, y: 410 },
+      finish: { x: 875, y: 380, w: 42, h: 80 },
+      platforms: [
+        { x: 0, y: 475, w: 190, h: 65 },
+        { x: 240, y: 475, w: 95, h: 65 },
+        { x: 385, y: 475, w: 95, h: 65 },
+        { x: 530, y: 475, w: 115, h: 65 },
+        { x: 700, y: 475, w: 260, h: 65 },
+        { x: 310, y: 340, w: 110, h: 18 },
+        { x: 545, y: 300, w: 115, h: 18 }
+      ],
+      switches: [
+        { x: 115, y: 453, w: 50, h: 22, kind: "player" },
+        { x: 575, y: 278, w: 50, h: 22, kind: "echo" }
+      ],
+      gate: { x: 790, y: 290, w: 24, h: 185 },
+      hazards: [
+        { x: 190, y: 460, w: 50, h: 15, kind: "spike" },
+        { x: 335, y: 460, w: 50, h: 15, kind: "spike" },
+        { x: 480, y: 460, w: 50, h: 15, kind: "spike" },
+        { x: 645, y: 460, w: 55, h: 15, kind: "spike" }
+      ],
+      echoStart: { x: 45, y: 410 }
+    },
+    {
+      name: "DOUBLE PULSE",
+      hint: "The final gate needs both the player and echo on switches at the exact same beat.",
+      start: { x: 45, y: 410 },
+      finish: { x: 880, y: 390, w: 42, h: 70 },
+      platforms: [
+        { x: 0, y: 475, w: 960, h: 65 },
+        { x: 205, y: 390, w: 100, h: 18 },
+        { x: 350, y: 325, w: 100, h: 18 },
+        { x: 510, y: 390, w: 100, h: 18 },
+        { x: 690, y: 330, w: 105, h: 18 }
+      ],
+      switches: [
+        { x: 120, y: 453, w: 50, h: 22, kind: "player" },
+        { x: 720, y: 308, w: 50, h: 22, kind: "echo" }
+      ],
+      gate: { x: 820, y: 275, w: 24, h: 200 },
+      hazards: [
+        { x: 300, y: 460, w: 55, h: 15, kind: "spike" },
+        { x: 450, y: 460, w: 55, h: 15, kind: "spike" },
+        { x: 610, y: 460, w: 55, h: 15, kind: "spike" }
+      ],
+      echoStart: { x: 45, y: 410 }
+    }
+  ];
+
+  let player;
+  let echo;
+  let currentStage;
+
+  function makeBody(x, y, w = 28, h = 42) {
+    return { x, y, w, h, vx: 0, vy: 0, grounded: false, facing: 1 };
+  }
+
+  function loadStage(index) {
+    stageIndex = index;
+    currentStage = stages[index];
+    player = makeBody(currentStage.start.x, currentStage.start.y);
+    echo = makeBody(currentStage.echoStart.x, currentStage.echoStart.y);
+    echo.active = false;
+    echo.alpha = .45;
+    recording = false;
+    recordingFrames = [];
+    recordingTime = 0;
+    recordStart = null;
+    replaying = false;
+    replayTime = 0;
+    replayFrame = 0;
+    stageComplete = false;
+    syncScore = 0;
+    syncHits = 0;
+    syncChecks = 0;
+    currentStage.switches.forEach(s => { s.active = false; });
+    currentStage.gate.open = false;
+    stageLabel.textContent = `STAGE ${index + 1} / ${stages.length}`;
+    stageName.textContent = currentStage.name;
+    recordStatus.textContent = "READY";
+    echoStatus.textContent = "EMPTY";
+    syncText.textContent = "0%";
+    showMessage(currentStage.hint);
+  }
+
+  function showMessage(text) {
+    messageEl.textContent = text;
+    messageEl.classList.add("show");
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => messageEl.classList.remove("show"), 3200);
+  }
+
+  function beginRecording() {
+    if (!started || paused || recording || replaying) return;
+    recording = true;
+    recordingTime = 0;
+    recordingFrames = [];
+    recordStart = { x: player.x, y: player.y };
+    recordStatus.textContent = "REC ●";
+    showMessage("RECORDING — MOVE TO THE BEAT");
+  }
+
+  function stopRecording() {
+    recording = false;
+    recordStatus.textContent = "SAVED";
+    echoStatus.textContent = `${recordingFrames.length} FRAMES`;
+    showMessage("ECHO SAVED — PRESS E TO REPLAY");
+  }
+
+  function startReplay() {
+    if (!started || paused || recording || recordingFrames.length === 0) {
+      if (recordingFrames.length === 0) showMessage("RECORD A ROUTE WITH R FIRST");
+      return;
+    }
+    replaying = true;
+    replayTime = 0;
+    replayFrame = 0;
+    echo = makeBody(recordStart.x, recordStart.y);
+    echo.active = true;
+    echo.alpha = .45;
+    echoStatus.textContent = "PLAYING";
+    showMessage("ECHO REPLAY — WATCH THE GHOST");
+  }
+
+  function captureFrame() {
+    const frame = {
+      left: !!(keys.ArrowLeft || keys.KeyA),
+      right: !!(keys.ArrowRight || keys.KeyD),
+      jump: !!(keys.ArrowUp || keys.KeyW || keys.Space),
+      beat: isOnBeat()
+    };
+    recordingFrames.push(frame);
+  }
+
+  function isOnBeat() {
+    const beatPhase = (musicTime % BEAT_SECONDS) / BEAT_SECONDS;
+    return beatPhase < .16 || beatPhase > .84;
+  }
+
+  function updateRecording(dt) {
+    if (!recording) return;
+    captureFrame();
+    recordingTime += dt;
+    recordStatus.textContent = `${Math.max(0, RECORD_SECONDS - recordingTime).toFixed(1)} SEC`;
+    if (recordingTime >= RECORD_SECONDS) stopRecording();
+  }
+
+  function replayFrameAt(dt) {
+    if (!replaying) return;
+    replayTime += dt;
+    const targetFrame = Math.floor(replayTime / (1 / 60));
+    while (replayFrame < targetFrame && replayFrame < recordingFrames.length) {
+      const frame = recordingFrames[replayFrame];
+      applyInput(echo, frame, dt);
+      replayFrame++;
+    }
+    if (replayFrame >= recordingFrames.length) {
+      replaying = false;
+      echo.active = false;
+      echoStatus.textContent = "REPLAYED";
+      showMessage("ECHO COMPLETE");
+    }
+  }
+
+  function applyInput(body, input, dt) {
+    let dir = 0;
+    if (input.left) dir -= 1;
+    if (input.right) dir += 1;
+    body.vx = dir * MOVE_SPEED;
+    if (dir) body.facing = dir;
+    if (input.jump && body.grounded) {
+      body.vy = -JUMP_SPEED;
+      body.grounded = false;
+    }
+    if (input.beat && body === player) {
+      syncHits++;
+      syncChecks++;
+      syncScore = Math.round((syncHits / Math.max(1, syncChecks)) * 100);
+      syncText.textContent = `${syncScore}%`;
+    }
+  }
+
+  function getPlayerInput() {
+    return {
+      left: !!(keys.ArrowLeft || keys.KeyA),
+      right: !!(keys.ArrowRight || keys.KeyD),
+      jump: !!(keys.ArrowUp || keys.KeyW || keys.Space),
+      beat: isOnBeat()
+    };
+  }
+
+  function updateBody(body, dt) {
+    body.vy += GRAVITY * dt;
+    body.x += body.vx * dt;
+    resolveHorizontal(body);
+    body.y += body.vy * dt;
+    body.grounded = false;
+    resolveVertical(body);
+    body.x = Math.max(0, Math.min(W - body.w, body.x));
+    if (body.y > H + 120) respawn(body);
+  }
+
+  function resolveHorizontal(body) {
+    for (const p of currentStage.platforms) {
+      if (overlap(body, p)) {
+        if (body.vx > 0) body.x = p.x - body.w;
+        if (body.vx < 0) body.x = p.x + p.w;
+        body.vx = 0;
+      }
+    }
+  }
+
+  function resolveVertical(body) {
+    for (const p of currentStage.platforms) {
+      if (overlap(body, p)) {
+        if (body.vy >= 0 && body.y + body.h - body.vy * .016 <= p.y + 8) {
+          body.y = p.y - body.h;
+          body.vy = 0;
+          body.grounded = true;
+        } else if (body.vy < 0) {
+          body.y = p.y + p.h;
+          body.vy = 0;
+        }
+      }
+    }
+  }
+
+  function overlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x &&
+      a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function respawn(body) {
+    const start = body === player ? currentStage.start : currentStage.echoStart;
+    body.x = start.x;
+    body.y = start.y;
+    body.vx = 0;
+    body.vy = 0;
+    if (body === player) showMessage("FALL — BACK TO THE START");
+  }
+
+  function updateSwitches() {
+    currentStage.switches.forEach(s => {
+      const target = s.kind === "player" ? player : echo;
+      s.active = target.active !== false && overlap(target, s);
+    });
+    const playerSwitch = currentStage.switches.find(s => s.kind === "player");
+    const echoSwitch = currentStage.switches.find(s => s.kind === "echo");
+    currentStage.gate.open = playerSwitch.active && echoSwitch.active;
+  }
+
+  function checkHazards(body) {
+    for (const h of currentStage.hazards) {
+      if (overlap(body, h)) respawn(body);
+    }
+  }
+
+  function checkFinish() {
+    if (overlap(player, currentStage.finish) && currentStage.gate.open) {
+      if (stageComplete) return;
+      stageComplete = true;
+      if (stageIndex < stages.length - 1) {
+        showMessage("STAGE CLEAR — NEXT ECHO");
+        setTimeout(() => loadStage(stageIndex + 1), 1400);
+      } else {
+        showMessage("RUN COMPLETE — YOU MASTERED THE ECHO");
+        setTimeout(() => {
+          startOverlay.classList.remove("hidden");
+          startOverlay.querySelector("h2").textContent = "Echo mastered.";
+          startOverlay.querySelector("p:not(.eyebrow)").textContent = "You completed all three rhythm physics stages.";
+          startButton.textContent = "PLAY AGAIN";
+          started = false;
+        }, 1000);
+      }
+    }
+  }
+
+  function update(dt) {
+    if (!started || paused) return;
+    musicTime += dt;
+    const beat = Math.floor(musicTime / BEAT_SECONDS) + 1;
+    if (beat !== lastBeat) {
+      lastBeat = beat;
+      beatCount = ((beat - 1) % 4) + 1;
+      beatText.textContent = beatCount;
+    }
+    const markerPos = (musicTime % BEAT_SECONDS) / BEAT_SECONDS * 100;
+    beatMarker.style.left = `${markerPos}%`;
+
+    const input = getPlayerInput();
+    applyInput(player, input, dt);
+    updateBody(player, dt);
+    updateRecording(dt);
+    replayFrameAt(dt);
+    if (replaying) updateBody(echo, dt);
+    updateSwitches();
+    checkHazards(player);
+    checkHazards(echo);
+    checkFinish();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    const gradient = ctx.createLinearGradient(0, 0, 0, H);
+    gradient.addColorStop(0, "#0d1b22");
+    gradient.addColorStop(1, "#071014");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = "rgba(49,247,223,.07)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    const pulse = .5 + .5 * Math.sin(musicTime * Math.PI * 2 / BEAT_SECONDS);
+    ctx.fillStyle = `rgba(49,247,223,${.025 + pulse * .025})`;
+    ctx.beginPath();
+    ctx.arc(W / 2, H / 2, 90 + pulse * 25, 0, Math.PI * 2);
+    ctx.fill();
+
+    currentStage.platforms.forEach(p => {
+      ctx.fillStyle = "#1d3439";
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.fillStyle = "#31f7df";
+      ctx.fillRect(p.x, p.y, p.w, 3);
+    });
+
+    currentStage.hazards.forEach(h => {
+      ctx.fillStyle = "#ff4d91";
+      const spikes = Math.floor(h.w / 15);
+      for (let i = 0; i < spikes; i++) {
+        ctx.beginPath();
+        ctx.moveTo(h.x + i * 15, h.y + h.h);
+        ctx.lineTo(h.x + i * 15 + 7.5, h.y);
+        ctx.lineTo(h.x + (i + 1) * 15, h.y + h.h);
+        ctx.fill();
+      }
+    });
+
+    currentStage.switches.forEach(s => {
+      ctx.fillStyle = s.active ? "#ffe66d" : "#48595d";
+      ctx.fillRect(s.x, s.y + (s.active ? 8 : 0), s.w, s.h - (s.active ? 8 : 0));
+      ctx.fillStyle = s.kind === "echo" ? "#ff4d91" : "#31f7df";
+      ctx.fillRect(s.x + 5, s.y + (s.active ? 8 : 0), s.w - 10, 4);
+    });
+
+    const gate = currentStage.gate;
+    ctx.fillStyle = gate.open ? "rgba(49,247,223,.12)" : "#ff4d91";
+    ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
+    if (!gate.open) {
+      ctx.fillStyle = "#ffe66d";
+      for (let y = gate.y + 12; y < gate.y + gate.h; y += 26) ctx.fillRect(gate.x + 7, y, 10, 12);
+    } else {
+      ctx.fillStyle = "#31f7df";
+      ctx.fillRect(gate.x, gate.y, gate.w, 5);
+    }
+
+    ctx.fillStyle = "#ffe66d";
+    ctx.fillRect(currentStage.finish.x, currentStage.finish.y, currentStage.finish.w, currentStage.finish.h);
+    ctx.fillStyle = "#071014";
+    ctx.fillRect(currentStage.finish.x + 8, currentStage.finish.y + 8, currentStage.finish.w - 16, currentStage.finish.h - 16);
+    ctx.fillStyle = "#ffe66d";
+    ctx.font = "800 12px Segoe UI";
+    ctx.textAlign = "center";
+    ctx.fillText("FINISH", currentStage.finish.x + currentStage.finish.w / 2, currentStage.finish.y - 12);
+
+    if (echo.active) drawBody(echo, true);
+    drawBody(player, false);
+
+    ctx.fillStyle = "#809da2";
+    ctx.font = "700 12px Segoe UI";
+    ctx.textAlign = "left";
+    ctx.fillText(currentStage.hint, 24, 24);
+  }
+
+  function drawBody(body, isEcho) {
+    ctx.save();
+    ctx.globalAlpha = isEcho ? .42 : 1;
+    ctx.fillStyle = isEcho ? "#ff4d91" : "#31f7df";
+    ctx.fillRect(body.x, body.y, body.w, body.h);
+    ctx.fillStyle = isEcho ? "#ffc0da" : "#071014";
+    ctx.fillRect(body.x + (body.facing > 0 ? 18 : 5), body.y + 9, 5, 5);
+    ctx.fillStyle = isEcho ? "#ff4d91" : "#31f7df";
+    ctx.fillRect(body.x + 4, body.y + body.h - 5, body.w - 8, 5);
+    ctx.restore();
+  }
+
+  function loop(time) {
+    const dt = Math.min(.032, (time - lastTime) / 1000 || 0);
+    lastTime = time;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function handleKey(e, down) {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(e.code)) e.preventDefault();
+    keys[e.code] = down;
+    if (!down) return;
+    if (e.code === "KeyR") beginRecording();
+    if (e.code === "KeyE") startReplay();
+    if (e.code === "KeyP") paused = !paused;
+  }
+
+  window.addEventListener("keydown", e => handleKey(e, true));
+  window.addEventListener("keyup", e => handleKey(e, false));
+  window.addEventListener("blur", () => Object.keys(keys).forEach(k => { keys[k] = false; }));
+
+  startButton.addEventListener("click", () => {
+    started = true;
+    paused = false;
+    startOverlay.classList.add("hidden");
+    startOverlay.querySelector("h2").textContent = "Record. Remember. Replay.";
+    startOverlay.querySelector("p:not(.eyebrow)").textContent = "Move to the beat, record a route, then replay it as an echo to activate switches and open the way forward.";
+    startButton.textContent = "START RUN";
+    loadStage(0);
+  });
+
+  function bindTouch(id, code) {
+    const el = document.getElementById(id);
+    const down = e => { e.preventDefault(); keys[code] = true; };
+    const up = e => { e.preventDefault(); keys[code] = false; };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  }
+  bindTouch("touchLeft", "ArrowLeft");
+  bindTouch("touchRight", "ArrowRight");
+  bindTouch("touchJump", "ArrowUp");
+  document.getElementById("touchRecord").addEventListener("pointerdown", e => {
+    e.preventDefault(); beginRecording();
+  });
+  document.getElementById("touchReplay").addEventListener("pointerdown", e => {
+    e.preventDefault(); startReplay();
+  });
+
+  loadStage(0);
+  requestAnimationFrame(loop);
+})();

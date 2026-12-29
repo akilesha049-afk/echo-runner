@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Echo Runner - Rhythm Physics Puzzle</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">RHYTHM PHYSICS PUZZLE</p>
+        <h1>ECHO RUNNER</h1>
+      </div>
+      <div class="stage-chip">
+        <span id="stageLabel">STAGE 1 / 3</span>
+        <strong id="stageName">FIRST ECHO</strong>
+      </div>
+    </header>
+
+    <section class="hud">
+      <div class="hud-block">
+        <span>BEAT</span>
+        <div class="beat-track"><i id="beatMarker"></i></div>
+        <strong id="beatText">1</strong>
+      </div>
+      <div class="hud-block">
+        <span>RECORDER</span>
+        <strong id="recordStatus">READY</strong>
+      </div>
+      <div class="hud-block">
+        <span>ECHO</span>
+        <strong id="echoStatus">EMPTY</strong>
+      </div>
+      <div class="hud-block">
+        <span>SYNC</span>
+        <strong id="syncText">0%</strong>
+      </div>
+    </section>
+
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="Echo Runner game"></canvas>
+      <div id="startOverlay" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">A MOVEMENT MEMORY PUZZLE</p>
+          <h2>Record. Remember. Replay.</h2>
+          <p>Move to the beat, record a route, then replay it as an echo to activate switches and open the way forward.</p>
+          <button id="startButton" type="button">START RUN</button>
+        </div>
+      </div>
+      <div id="message" class="message" aria-live="polite"></div>
+    </div>
+
+    <section class="instructions">
+      <div><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd><span>MOVE</span></div>
+      <div><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>SPACE</kbd><span>JUMP</span></div>
+      <div><kbd>R</kbd><span>RECORD 6 SEC</span></div>
+      <div><kbd>E</kbd><span>REPLAY ECHO</span></div>
+      <div><kbd>P</kbd><span>PAUSE</span></div>
+    </section>
+
+    <section class="concept">
+      <article>
+        <b>01</b>
+        <h3>Record movement</h3>
+        <p>Press R at the start of a route. Your movement and jump inputs are captured for six seconds.</p>
+      </article>
+      <article>
+        <b>02</b>
+        <h3>Replay an echo</h3>
+        <p>Press E. A ghost returns to your recording start and repeats every movement you made.</p>
+      </article>
+      <article>
+        <b>03</b>
+        <h3>Synchronize</h3>
+        <p>Stand on one switch while your echo stands on another. Match the beat for a stronger sync score.</p>
+      </article>
+    </section>
+
+    <div class="touch-controls" aria-label="Touch controls">
+      <button id="touchLeft" type="button">◀</button>
+      <button id="touchJump" type="button">JUMP</button>
+      <button id="touchRight" type="button">▶</button>
+      <button id="touchRecord" type="button">REC</button>
+      <button id="touchReplay" type="button">ECHO</button>
+    </div>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
