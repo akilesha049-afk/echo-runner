@@ -262,7 +262,7 @@
   }
 
   function beginRecording() {
-    if (!started || paused || recording || replaying) return;
+    if (!started || paused || recording || replaying || replaying2 || replaying3) return;
     recording = true;
     const slot = recordingSlot;
     if (slot === 0) {
@@ -284,10 +284,11 @@
   function stopRecording() {
     recording = false;
     recordStatus.textContent = "SAVED";
-    const frames = recordingSlot === 0 ? recordingFrames : recordingSlot === 1 ? recordingFrames2 : recordingFrames3;
-    echoStatus.textContent = `SLOT ${recordingSlot + 1}: ${frames.length} FRAMES`;
+    const savedSlot = recordingSlot;
+    const frames = savedSlot === 0 ? recordingFrames : savedSlot === 1 ? recordingFrames2 : recordingFrames3;
+    echoStatus.textContent = `SLOT ${savedSlot + 1}: ${frames.length} FRAMES`;
     recordingSlot = (recordingSlot + 1) % 3;
-    showMessage(`SLOT ${recordingSlot === 0 ? 2 : 1} SAVED — NEXT R RECORDS THE OTHER SLOT`);
+    showMessage(`SLOT ${savedSlot + 1} SAVED — NEXT R RECORDS SLOT ${recordingSlot + 1}`);
   }
 
   function startReplay() {
@@ -355,9 +356,23 @@
   }
 
   function startReplayBoth() {
-    startReplay();
-    startReplay2();
-    startReplay3();
+    const available = [
+      recordingFrames.length > 0,
+      recordingFrames2.length > 0,
+      recordingFrames3.length > 0
+    ];
+    if (!available.some(Boolean)) {
+      showMessage("RECORD A ROUTE WITH R FIRST");
+      return;
+    }
+    if (available[0]) startReplay();
+    if (available[1]) startReplay2();
+    if (available[2]) startReplay3();
+    const count = available.filter(Boolean).length;
+    echoStatus.textContent = count === 1 ? "1 ECHO PLAYING" :
+      count === 2 ? "2 ECHOES PLAYING" : "3 ECHOES PLAYING";
+    showMessage(count === 1 ? "ECHO REPLAY — WATCH ITS ROUTE" :
+      `${count} ECHOES REPLAY — WATCH THEIR ROUTES`);
   }
 
   function captureFrame() {
@@ -413,23 +428,6 @@
         replayFrame2--;
       }
 
-      function replayFrameAt3(dt) {
-        if (!replaying3) return;
-        replayTime3 += dt;
-        const targetFrame = Math.floor(replayTime3 / (1 / 60));
-        while (replayFrame3 < targetFrame && replayFrame3 < recordingFrames3.length) {
-          applyInput(echo3, recordingFrames3[replayFrame3], dt);
-          replayFrame3++;
-        }
-        if (replayFrame3 >= recordingFrames3.length) {
-          replaying3 = false;
-          echo3.active = false;
-          if (!replaying && !replaying2 && !replaying3) {
-            echoStatus.textContent = "REPLAYED";
-            showMessage("THREE ECHOES COMPLETE");
-          }
-        }
-      }
     } else {
       while (replayFrame2 < targetFrame && replayFrame2 < recordingFrames2.length) {
         const frame = recordingFrames2[replayFrame2];
@@ -443,6 +441,24 @@
       if (!replaying && !replaying2) {
         echoStatus.textContent = "REPLAYED";
         showMessage("BOTH ECHOES COMPLETE");
+      }
+    }
+  }
+
+  function replayFrameAt3(dt) {
+    if (!replaying3) return;
+    replayTime3 += dt;
+    const targetFrame = Math.floor(replayTime3 / (1 / 60));
+    while (replayFrame3 < targetFrame && replayFrame3 < recordingFrames3.length) {
+      applyInput(echo3, recordingFrames3[replayFrame3], dt);
+      replayFrame3++;
+    }
+    if (replayFrame3 >= recordingFrames3.length) {
+      replaying3 = false;
+      echo3.active = false;
+      if (!replaying && !replaying2 && !replaying3) {
+        echoStatus.textContent = "REPLAYED";
+        showMessage("THREE ECHOES COMPLETE");
       }
     }
   }
@@ -520,96 +536,97 @@
           body.vy = 0;
         }
 
-        function getCollisionPlatforms() {
-          const movingAll = currentStage.movingPlatforms || [];
-          const moving = currentStage.replayOnlyMovingPlatforms && !replaying ? [] : movingAll;
-          const disappearing = (currentStage.disappearingPlatforms || []).filter(p => p.active);
-          if (replaying && currentStage.replayPlatform) {
-            return [...currentStage.platforms, ...moving, ...disappearing, currentStage.replayPlatform];
-          }
-          return [...currentStage.platforms, ...moving, ...disappearing];
-        }
-
-        function updateDisappearingPlatforms() {
-          if (!currentStage.disappearingPlatforms) return;
-          currentStage.disappearingPlatforms.forEach(p => {
-            const phase = musicTime % p.cycle;
-            p.active = phase < p.visibleFor;
-          });
-        }
-
-        function updateMovingPlatforms() {
-          if (!currentStage.movingPlatforms) return;
-          currentStage.movingPlatforms.forEach(p => {
-            p.prevX = p.x;
-            p.prevY = p.y;
-            const offset = Math.sin(musicTime * p.speed) * p.range;
-            p.x = p.axis === "x" ? p.baseX + offset : p.baseX;
-            p.y = p.axis === "y" ? p.baseY + offset : p.baseY;
-          });
-        }
-
-        function updateMovingObstacles() {
-          if (!currentStage.movingObstacles) return;
-          currentStage.movingObstacles.forEach(o => {
-            const offset = Math.sin(musicTime * o.speed) * o.range;
-            o.x = o.axis === "x" ? o.baseX + offset : o.baseX;
-            o.y = o.axis === "y" ? o.baseY + offset : o.baseY;
-          });
-        }
-
-        function updateDynamicGeometry() {
-          if (!currentStage.dynamicGeometry) return;
-          const config = currentStage.dynamicGeometry;
-          const phase = (musicTime % config.transformCycle) / config.transformCycle;
-          const pulse = Math.sin(phase * Math.PI * 2);
-          const platform = currentStage.platforms.find(p => p.baseX === 690);
-          if (platform) {
-            platform.x = platform.baseX + pulse * config.platformShift.x;
-            platform.y = platform.baseY + Math.cos(phase * Math.PI * 2) * config.platformShift.y;
-          }
-          const hazard = currentStage.hazards.find(h => h.baseY === 350);
-          if (hazard) hazard.y = hazard.baseY + pulse * config.hazardShift.y;
-          currentStage.rotatingBarriers.forEach((b, index) => {
-            const baseLength = index === 0 ? 115 : 95;
-            b.length = baseLength + pulse * config.barrierRadiusShift;
-          });
-        }
-
-        function getRotatingBarrierHitboxes() {
-          if (!currentStage.rotatingBarriers) return [];
-          return currentStage.rotatingBarriers.map(b => {
-            const angle = musicTime * b.speed + b.phase;
-            const dx = Math.cos(angle) * b.length / 2;
-            const dy = Math.sin(angle) * b.length / 2;
-            return {
-              x: b.cx - Math.abs(dx) - b.thickness / 2,
-              y: b.cy - Math.abs(dy) - b.thickness / 2,
-              w: Math.abs(dx) * 2 + b.thickness,
-              h: Math.abs(dy) * 2 + b.thickness,
-              angle,
-              cx: b.cx,
-              cy: b.cy,
-              length: b.length,
-              thickness: b.thickness
-            };
-          });
-        }
-
-        function carryOnMovingPlatforms(body) {
-          if (!currentStage.movingPlatforms || !body.grounded) return;
-          if (currentStage.replayOnlyMovingPlatforms && !replaying) return;
-          currentStage.movingPlatforms.forEach(p => {
-            const onTop = body.x < p.x + p.w && body.x + body.w > p.x &&
-              Math.abs(body.y + body.h - p.y) < 8;
-            if (onTop) {
-              body.x += p.x - p.prevX;
-              body.y += p.y - p.prevY;
-            }
-          });
-        }
       }
     }
+  }
+
+  function getCollisionPlatforms() {
+    const movingAll = currentStage.movingPlatforms || [];
+    const moving = currentStage.replayOnlyMovingPlatforms && !replaying ? [] : movingAll;
+    const disappearing = (currentStage.disappearingPlatforms || []).filter(p => p.active);
+    if (replaying && currentStage.replayPlatform) {
+      return [...currentStage.platforms, ...moving, ...disappearing, currentStage.replayPlatform];
+    }
+    return [...currentStage.platforms, ...moving, ...disappearing];
+  }
+
+  function updateDisappearingPlatforms() {
+    if (!currentStage.disappearingPlatforms) return;
+    currentStage.disappearingPlatforms.forEach(p => {
+      const phase = musicTime % p.cycle;
+      p.active = phase < p.visibleFor;
+    });
+  }
+
+  function updateMovingPlatforms() {
+    if (!currentStage.movingPlatforms) return;
+    currentStage.movingPlatforms.forEach(p => {
+      p.prevX = p.x;
+      p.prevY = p.y;
+      const offset = Math.sin(musicTime * p.speed) * p.range;
+      p.x = p.axis === "x" ? p.baseX + offset : p.baseX;
+      p.y = p.axis === "y" ? p.baseY + offset : p.baseY;
+    });
+  }
+
+  function updateMovingObstacles() {
+    if (!currentStage.movingObstacles) return;
+    currentStage.movingObstacles.forEach(o => {
+      const offset = Math.sin(musicTime * o.speed) * o.range;
+      o.x = o.axis === "x" ? o.baseX + offset : o.baseX;
+      o.y = o.axis === "y" ? o.baseY + offset : o.baseY;
+    });
+  }
+
+  function updateDynamicGeometry() {
+    if (!currentStage.dynamicGeometry) return;
+    const config = currentStage.dynamicGeometry;
+    const phase = (musicTime % config.transformCycle) / config.transformCycle;
+    const pulse = Math.sin(phase * Math.PI * 2);
+    const platform = currentStage.platforms.find(p => p.baseX === 690);
+    if (platform) {
+      platform.x = platform.baseX + pulse * config.platformShift.x;
+      platform.y = platform.baseY + Math.cos(phase * Math.PI * 2) * config.platformShift.y;
+    }
+    const hazard = currentStage.hazards.find(h => h.baseY === 350);
+    if (hazard) hazard.y = hazard.baseY + pulse * config.hazardShift.y;
+    (currentStage.rotatingBarriers || []).forEach((b, index) => {
+      const baseLength = index === 0 ? 115 : 95;
+      b.length = baseLength + pulse * config.barrierRadiusShift;
+    });
+  }
+
+  function getRotatingBarrierHitboxes() {
+    if (!currentStage.rotatingBarriers) return [];
+    return currentStage.rotatingBarriers.map(b => {
+      const angle = musicTime * b.speed + b.phase;
+      const dx = Math.cos(angle) * b.length / 2;
+      const dy = Math.sin(angle) * b.length / 2;
+      return {
+        x: b.cx - Math.abs(dx) - b.thickness / 2,
+        y: b.cy - Math.abs(dy) - b.thickness / 2,
+        w: Math.abs(dx) * 2 + b.thickness,
+        h: Math.abs(dy) * 2 + b.thickness,
+        angle,
+        cx: b.cx,
+        cy: b.cy,
+        length: b.length,
+        thickness: b.thickness
+      };
+    });
+  }
+
+  function carryOnMovingPlatforms(body) {
+    if (!currentStage.movingPlatforms || !body.grounded) return;
+    if (currentStage.replayOnlyMovingPlatforms && !replaying) return;
+    currentStage.movingPlatforms.forEach(p => {
+      const onTop = body.x < p.x + p.w && body.x + body.w > p.x &&
+        Math.abs(body.y + body.h - p.y) < 8;
+      if (onTop) {
+        body.x += p.x - p.prevX;
+        body.y += p.y - p.prevY;
+      }
+    });
   }
 
   function overlap(a, b) {
@@ -754,6 +771,7 @@
         paused = false;
         loadStage(stageIndex);
       }, 1200);
+      levelTimer = null;
     }
   }
 
