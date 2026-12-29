@@ -728,7 +728,7 @@
   }
 
   function updateTimer(dt) {
-    if (levelTimer === null || stageComplete || paused) return;
+    if (levelTimer === null || stageComplete) return;
     levelTimer -= dt;
     timerText.textContent = `${Math.max(0, levelTimer).toFixed(1)} SEC`;
     if (levelTimer <= 0) {
@@ -745,7 +745,11 @@
   }
 
   function update(dt) {
-    if (!started || paused) return;
+    if (!started) return;
+    if (paused) {
+      updateTimer(dt);
+      return;
+    }
     musicTime += dt;
     updateTimer(dt);
     const beat = Math.floor(musicTime / BEAT_SECONDS) + 1;
