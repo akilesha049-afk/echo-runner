@@ -251,6 +251,11 @@
     showMessage("ECHO 2 REPLAY — TIME ITS ENTRY");
   }
 
+  function startReplayBoth() {
+    startReplay();
+    startReplay2();
+  }
+
   function captureFrame() {
     const frame = {
       left: !!(keys.ArrowLeft || keys.KeyA),
@@ -792,8 +797,9 @@
     keys[e.code] = down;
     if (!down) return;
     if (e.code === "KeyR") beginRecording();
-    if (e.code === "KeyE") startReplay();
-    if (e.code === "KeyQ") startReplay2();
+    if (e.code === "KeyE") startReplayBoth();
+    if (e.code === "KeyQ") startReplay();
+    if (e.code === "KeyF") startReplay2();
     if (e.code === "KeyP") paused = !paused;
   }
 
@@ -828,9 +834,12 @@
     e.preventDefault(); beginRecording();
   });
   document.getElementById("touchReplay").addEventListener("pointerdown", e => {
+    e.preventDefault(); startReplayBoth();
+  });
+  document.getElementById("touchEcho1").addEventListener("pointerdown", e => {
     e.preventDefault(); startReplay();
   });
-  document.getElementById("touchReplay2").addEventListener("pointerdown", e => {
+  document.getElementById("touchEcho2").addEventListener("pointerdown", e => {
     e.preventDefault(); startReplay2();
   });
 
