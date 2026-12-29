@@ -208,7 +208,7 @@ button {
 
 .instructions {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   border: 1px solid var(--line);
   border-top: 0;
   background: #0b1316;
@@ -269,7 +269,7 @@ kbd {
 
 .touch-controls {
   display: none;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 8px;
   margin-top: 14px;
 }

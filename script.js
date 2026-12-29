@@ -196,6 +196,7 @@
       left: !!(keys.ArrowLeft || keys.KeyA),
       right: !!(keys.ArrowRight || keys.KeyD),
       jump: !!(keys.ArrowUp || keys.KeyW || keys.Space),
+      crouch: !!(keys.ArrowDown || keys.KeyS),
       beat: isOnBeat()
     };
     recordingFrames.push(frame);
@@ -236,6 +237,18 @@
     if (input.left) dir -= 1;
     if (input.right) dir += 1;
     body.vx = dir * MOVE_SPEED;
+    if (input.crouch) {
+      body.vx = dir * (MOVE_SPEED * .55);
+      if (!body.crouching) {
+        body.y += 14;
+        body.h = 28;
+        body.crouching = true;
+      }
+    } else if (body.crouching) {
+      body.y -= 14;
+      body.h = 42;
+      body.crouching = false;
+    }
     if (dir) body.facing = dir;
     if (input.jump && body.grounded) {
       body.vy = -JUMP_SPEED;
@@ -254,6 +267,7 @@
       left: !!(keys.ArrowLeft || keys.KeyA),
       right: !!(keys.ArrowRight || keys.KeyD),
       jump: !!(keys.ArrowUp || keys.KeyW || keys.Space),
+      crouch: !!(keys.ArrowDown || keys.KeyS),
       beat: isOnBeat()
     };
   }
@@ -439,6 +453,7 @@
 
     if (echo.active) drawBody(echo, true);
     drawBody(player, false);
+    drawRecordingIndicator();
 
     ctx.fillStyle = "#809da2";
     ctx.font = "700 12px Segoe UI";
@@ -458,6 +473,28 @@
     ctx.restore();
   }
 
+  function drawRecordingIndicator() {
+    if (!recording) return;
+    const pulse = .55 + .45 * Math.sin(musicTime * Math.PI * 4);
+    ctx.save();
+    ctx.fillStyle = "rgba(7,13,16,.88)";
+    ctx.fillRect(W - 174, 18, 150, 42);
+    ctx.fillStyle = "#ff4d91";
+    ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    ctx.arc(W - 151, 39, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#ff4d91";
+    ctx.font = "900 14px Segoe UI";
+    ctx.textAlign = "left";
+    ctx.fillText("REC", W - 137, 44);
+    ctx.fillStyle = "#eaffff";
+    ctx.font = "700 12px Segoe UI";
+    ctx.fillText(`${Math.max(0, RECORD_SECONDS - recordingTime).toFixed(1)} SEC`, W - 92, 44);
+    ctx.restore();
+  }
+
   function loop(time) {
     const dt = Math.min(.032, (time - lastTime) / 1000 || 0);
     lastTime = time;
@@ -467,7 +504,7 @@
   }
 
   function handleKey(e, down) {
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(e.code)) e.preventDefault();
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault();
     keys[e.code] = down;
     if (!down) return;
     if (e.code === "KeyR") beginRecording();
@@ -500,6 +537,7 @@
   bindTouch("touchLeft", "ArrowLeft");
   bindTouch("touchRight", "ArrowRight");
   bindTouch("touchJump", "ArrowUp");
+  bindTouch("touchCrouch", "ArrowDown");
   document.getElementById("touchRecord").addEventListener("pointerdown", e => {
     e.preventDefault(); beginRecording();
   });
