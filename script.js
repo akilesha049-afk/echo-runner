@@ -67,13 +67,12 @@
     },
     {
       name: "NEON DISTRICT",
-      hint: "Record the route, replay it, and use the moving platforms while the echo runs.",
+      hint: "Replay the echo, ride moving platforms, and time jumps onto disappearing platforms.",
       start: { x: 45, y: 410 },
       finish: { x: 875, y: 380, w: 42, h: 80 },
       platforms: [
         { x: 0, y: 475, w: 190, h: 65 },
         { x: 420, y: 475, w: 95, h: 65 },
-        { x: 565, y: 475, w: 95, h: 65 },
         { x: 700, y: 475, w: 260, h: 65 },
         { x: 310, y: 340, w: 110, h: 18 },
         { x: 545, y: 300, w: 115, h: 18 }
@@ -93,6 +92,11 @@
         { x: 585, y: 385, baseX: 585, baseY: 385, w: 80, h: 18, axis: "y", range: 65, speed: 1.45 }
       ],
       replayOnlyMovingPlatforms: true,
+      disappearingPlatforms: [
+        { x: 530, y: 430, w: 65, h: 18, cycle: 2.4, visibleFor: 1.35 },
+        { x: 605, y: 390, w: 65, h: 18, cycle: 2.4, visibleFor: 1.35 },
+        { x: 680, y: 430, w: 65, h: 18, cycle: 2.4, visibleFor: 1.35 }
+      ],
       timeLimit: 45,
       echoStart: { x: 45, y: 410 }
     },
@@ -324,10 +328,19 @@
         function getCollisionPlatforms() {
           const movingAll = currentStage.movingPlatforms || [];
           const moving = currentStage.replayOnlyMovingPlatforms && !replaying ? [] : movingAll;
+          const disappearing = (currentStage.disappearingPlatforms || []).filter(p => p.active);
           if (replaying && currentStage.replayPlatform) {
-            return [...currentStage.platforms, ...moving, currentStage.replayPlatform];
+            return [...currentStage.platforms, ...moving, ...disappearing, currentStage.replayPlatform];
           }
-          return [...currentStage.platforms, ...moving];
+          return [...currentStage.platforms, ...moving, ...disappearing];
+        }
+
+        function updateDisappearingPlatforms() {
+          if (!currentStage.disappearingPlatforms) return;
+          currentStage.disappearingPlatforms.forEach(p => {
+            const phase = musicTime % p.cycle;
+            p.active = phase < p.visibleFor;
+          });
         }
 
         function updateMovingPlatforms() {
@@ -470,6 +483,7 @@
     beatMarker.style.left = `${markerPos}%`;
 
     updateMovingPlatforms();
+    updateDisappearingPlatforms();
     carryOnMovingPlatforms(player);
     carryOnMovingPlatforms(echo);
     const input = getPlayerInput();
@@ -555,6 +569,26 @@
           ctx.font = "900 9px Segoe UI";
           ctx.textAlign = "center";
           ctx.fillText("REPLAY REQUIRED", p.x + p.w / 2, p.y - 8);
+        }
+      });
+    }
+
+    if (currentStage.disappearingPlatforms) {
+      currentStage.disappearingPlatforms.forEach(p => {
+        ctx.globalAlpha = p.active ? 1 : .18;
+        ctx.fillStyle = p.active ? "#ffe66d" : "#809da2";
+        ctx.shadowColor = p.active ? "#ffe66d" : "transparent";
+        ctx.shadowBlur = p.active ? 14 : 0;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = p.active ? "#fff4a8" : "#4a6065";
+        ctx.fillRect(p.x, p.y, p.w, 3);
+        ctx.globalAlpha = 1;
+        if (!p.active) {
+          ctx.fillStyle = "#809da2";
+          ctx.font = "900 9px Segoe UI";
+          ctx.textAlign = "center";
+          ctx.fillText("WAIT", p.x + p.w / 2, p.y - 8);
         }
       });
     }
