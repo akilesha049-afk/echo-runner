@@ -44,6 +44,8 @@
   let replaying2 = false;
   let replayTime2 = 0;
   let replayFrame2 = 0;
+  let replayReverse2 = false;
+  let echo2ReversedReplay = false;
   let syncScore = 0;
   let syncHits = 0;
   let syncChecks = 0;
@@ -123,10 +125,11 @@
       finish: { x: 880, y: 390, w: 42, h: 70 },
       platforms: [
         { x: 0, y: 475, w: 960, h: 65 },
-        { x: 205, y: 390, w: 100, h: 18 },
-        { x: 350, y: 325, w: 100, h: 18 },
-        { x: 510, y: 390, w: 100, h: 18 },
-        { x: 690, y: 330, w: 105, h: 18 }
+        { x: 205, y: 390, w: 62, h: 18 },
+        { x: 350, y: 325, w: 58, h: 18 },
+        { x: 510, y: 390, w: 58, h: 18 },
+        { x: 690, y: 330, w: 62, h: 18 },
+        { x: 765, y: 430, w: 45, h: 18 }
       ],
       switches: [
         { x: 120, y: 453, w: 50, h: 22, kind: "player" },
@@ -137,7 +140,9 @@
       hazards: [
         { x: 300, y: 460, w: 55, h: 15, kind: "spike" },
         { x: 450, y: 460, w: 55, h: 15, kind: "spike" },
-        { x: 610, y: 460, w: 55, h: 15, kind: "spike" }
+        { x: 610, y: 460, w: 55, h: 15, kind: "spike" },
+        { x: 275, y: 350, w: 30, h: 15, kind: "spike" },
+        { x: 570, y: 350, w: 30, h: 15, kind: "spike" }
       ],
       rotatingBarriers: [
         { cx: 360, cy: 410, length: 115, thickness: 16, speed: 1.1, phase: 0 },
@@ -149,7 +154,12 @@
       ],
       echoStart: { x: 45, y: 410 }
     }
+
   ];
+
+  function getRecordSeconds() {
+    return stageIndex === 2 ? 9 : RECORD_SECONDS;
+  }
 
   let player;
   let echo;
@@ -183,6 +193,8 @@
     replaying2 = false;
     replayTime2 = 0;
     replayFrame2 = 0;
+    replayReverse2 = false;
+    echo2ReversedReplay = false;
     stageComplete = false;
     syncScore = 0;
     syncHits = 0;
@@ -226,7 +238,8 @@
       recordStart2 = { x: player.x, y: player.y };
     }
     recordingTime = 0;
-    recordStatus.textContent = "REC ●";
+    const seconds = getRecordSeconds();
+    recordStatus.textContent = `REC ${seconds} SEC ●`;
     showMessage(`RECORDING SLOT ${slot + 1} — MOVE TO THE BEAT`);
   }
 
@@ -255,18 +268,28 @@
   }
 
   function startReplay2() {
+    startReplay2Direction(false);
+  }
+
+  function startReplay2Reverse() {
+    startReplay2Direction(true);
+  }
+
+  function startReplay2Direction(reverse) {
     if (!started || paused || recording || recordingFrames2.length === 0) {
       if (recordingFrames2.length === 0) showMessage("RECORD SLOT 2 WITH R FIRST");
       return;
     }
     replaying2 = true;
     replayTime2 = 0;
-    replayFrame2 = 0;
+    replayReverse2 = reverse;
+    replayFrame2 = reverse ? recordingFrames2.length - 1 : 0;
+    echo2ReversedReplay = reverse;
     echo2 = makeBody(recordStart2.x, recordStart2.y);
     echo2.active = true;
     echo2.alpha = .45;
     echoStatus.textContent = "ECHO 2 PLAYING";
-    showMessage("ECHO 2 REPLAY — TIME ITS ENTRY");
+    showMessage(reverse ? "ECHO 2 REVERSE — ACTIONS PLAY BACKWARD" : "ECHO 2 REPLAY — TIME ITS ENTRY");
   }
 
   function startReplayBoth() {
@@ -294,8 +317,8 @@
     if (!recording) return;
     captureFrame();
     recordingTime += dt;
-    recordStatus.textContent = `${Math.max(0, RECORD_SECONDS - recordingTime).toFixed(1)} SEC`;
-    if (recordingTime >= RECORD_SECONDS) stopRecording();
+    recordStatus.textContent = `${Math.max(0, getRecordSeconds() - recordingTime).toFixed(1)} SEC`;
+    if (recordingTime >= getRecordSeconds()) stopRecording();
   }
 
   function replayFrameAt(dt) {
@@ -320,11 +343,18 @@
     if (!replaying2) return;
     replayTime2 += dt;
     const targetFrame = Math.floor(replayTime2 / (1 / 60));
-    while (replayFrame2 < targetFrame && replayFrame2 < recordingFrames2.length) {
-      applyInput(echo2, recordingFrames2[replayFrame2], dt);
-      replayFrame2++;
+    if (replayReverse2) {
+      while (replayFrame2 >= 0 && replayFrame2 > recordingFrames2.length - 1 - targetFrame) {
+        applyInput(echo2, recordingFrames2[replayFrame2], dt);
+        replayFrame2--;
+      }
+    } else {
+      while (replayFrame2 < targetFrame && replayFrame2 < recordingFrames2.length) {
+        applyInput(echo2, recordingFrames2[replayFrame2], dt);
+        replayFrame2++;
+      }
     }
-    if (replayFrame2 >= recordingFrames2.length) {
+    if ((replayReverse2 && replayFrame2 < 0) || (!replayReverse2 && replayFrame2 >= recordingFrames2.length)) {
       replaying2 = false;
       echo2.active = false;
       if (!replaying && !replaying2) {
@@ -506,7 +536,8 @@
     const echo2Switch = currentStage.switches.find(s => s.kind === "echo2");
     const bothHeld = playerSwitch.active && echoSwitch.active;
     const tripleHeld = bothHeld && echo2Switch && echo2Switch.active;
-    if ((stageIndex === 2 || currentStage.finalChallenge) && tripleHeld && onBeat) {
+    if ((stageIndex === 2 || currentStage.finalChallenge) && tripleHeld && onBeat &&
+      (stageIndex !== 2 || echo2ReversedReplay)) {
       currentStage.gate.open = true;
       syncHits++;
       syncChecks++;
@@ -515,6 +546,8 @@
     } else if (stageIndex !== 2 && !currentStage.finalChallenge) {
       currentStage.gate.open = bothHeld;
     } else if (!tripleHeld) {
+      currentStage.gate.open = false;
+    } else {
       currentStage.gate.open = false;
     }
   }
@@ -647,6 +680,10 @@
       gradient.addColorStop(0, "#18072b");
       gradient.addColorStop(.55, "#09182c");
       gradient.addColorStop(1, "#050911");
+    } else if (stageIndex === 2) {
+      gradient.addColorStop(0, "#250d33");
+      gradient.addColorStop(.55, "#10182c");
+      gradient.addColorStop(1, "#09070d");
     } else {
       gradient.addColorStop(0, "#0d1b22");
       gradient.addColorStop(1, "#071014");
@@ -654,7 +691,8 @@
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = stageIndex === 1 ? "rgba(255,77,145,.10)" : "rgba(49,247,223,.07)";
+    ctx.strokeStyle = stageIndex === 1 ? "rgba(255,77,145,.10)" :
+      stageIndex === 2 ? "rgba(255,230,109,.10)" : "rgba(49,247,223,.07)";
     ctx.lineWidth = 1;
     for (let x = 0; x < W; x += 40) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
@@ -663,7 +701,7 @@
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
     }
 
-    if (stageIndex === 1) {
+    if (stageIndex === 1 || stageIndex === 2) {
       ctx.fillStyle = "rgba(255,77,145,.65)";
       for (let i = 0; i < 45; i++) {
         const x = (i * 83 + 31) % W;
@@ -678,6 +716,12 @@
         ctx.fillRect(x + 10, H - 175 - height, 4, 8);
         ctx.fillRect(x + 28, H - 160 - height, 4, 8);
         ctx.fillStyle = "rgba(49,247,223,.12)";
+      }
+      if (stageIndex === 2) {
+        ctx.fillStyle = "rgba(255,230,109,.10)";
+        for (let x = 0; x < W; x += 55) {
+          ctx.fillRect(x, 80, 18, H - 80);
+        }
       }
     }
 
@@ -879,7 +923,7 @@
     ctx.fillText("REC", W - 137, 44);
     ctx.fillStyle = "#eaffff";
     ctx.font = "700 12px Segoe UI";
-    ctx.fillText(`${Math.max(0, RECORD_SECONDS - recordingTime).toFixed(1)} SEC`, W - 92, 44);
+    ctx.fillText(`${Math.max(0, getRecordSeconds() - recordingTime).toFixed(1)} SEC`, W - 92, 44);
     ctx.restore();
   }
 
@@ -899,6 +943,7 @@
     if (e.code === "KeyE") startReplayBoth();
     if (e.code === "KeyQ") startReplay();
     if (e.code === "KeyF") startReplay2();
+    if (e.code === "KeyX") startReplay2Reverse();
     if (e.code === "KeyP") paused = !paused;
   }
 
@@ -940,6 +985,9 @@
   });
   document.getElementById("touchEcho2").addEventListener("pointerdown", e => {
     e.preventDefault(); startReplay2();
+  });
+  document.getElementById("touchReverse2").addEventListener("pointerdown", e => {
+    e.preventDefault(); startReplay2Reverse();
   });
 
   loadStage(0);
