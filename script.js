@@ -73,7 +73,7 @@
     },
     {
       name: "NEON DISTRICT",
-      hint: "Replay the echo, ride moving platforms, and time jumps onto disappearing platforms.",
+      hint: "Record two routes. Replay both echoes, ride moving platforms, time disappearing platforms, and avoid rotating obstacles before the countdown ends.",
       start: { x: 45, y: 410 },
       finish: { x: 875, y: 380, w: 42, h: 80 },
       platforms: [
@@ -85,7 +85,8 @@
       ],
       switches: [
         { x: 115, y: 453, w: 50, h: 22, kind: "player" },
-        { x: 575, y: 278, w: 50, h: 22, kind: "echo" }
+        { x: 575, y: 278, w: 50, h: 22, kind: "echo" },
+        { x: 650, y: 453, w: 50, h: 22, kind: "echo2" }
       ],
       gate: { x: 790, y: 290, w: 24, h: 185 },
       hazards: [
@@ -104,6 +105,15 @@
         { x: 680, y: 430, w: 65, h: 18, cycle: 2.4, visibleFor: 1.35 }
       ],
       timeLimit: 45,
+      rotatingBarriers: [
+        { cx: 360, cy: 410, length: 115, thickness: 16, speed: 1.1, phase: 0 },
+        { cx: 605, cy: 405, length: 95, thickness: 16, speed: -1.35, phase: 1.2 }
+      ],
+      movingObstacles: [
+        { x: 260, y: 340, baseX: 260, baseY: 340, w: 34, h: 34, axis: "x", range: 85, speed: 1.25 },
+        { x: 525, y: 255, baseX: 525, baseY: 255, w: 34, h: 34, axis: "y", range: 55, speed: 1.55 }
+      ],
+      finalChallenge: true,
       echoStart: { x: 45, y: 410 }
     },
     {
@@ -496,13 +506,13 @@
     const echo2Switch = currentStage.switches.find(s => s.kind === "echo2");
     const bothHeld = playerSwitch.active && echoSwitch.active;
     const tripleHeld = bothHeld && echo2Switch && echo2Switch.active;
-    if (stageIndex === 2 && tripleHeld && onBeat) {
+    if ((stageIndex === 2 || currentStage.finalChallenge) && tripleHeld && onBeat) {
       currentStage.gate.open = true;
       syncHits++;
       syncChecks++;
       syncScore = Math.round((syncHits / Math.max(1, syncChecks)) * 100);
       syncText.textContent = `${syncScore}%`;
-    } else if (stageIndex !== 2) {
+    } else if (stageIndex !== 2 && !currentStage.finalChallenge) {
       currentStage.gate.open = bothHeld;
     } else if (!tripleHeld) {
       currentStage.gate.open = false;
@@ -528,9 +538,28 @@
       if (stageIndex < stages.length - 1) {
         if (stageIndex === 0) {
           showLevelComplete();
+        } else if (stageIndex === 1 && currentStage.finalChallenge) {
+          showLevel2Complete();
         } else {
           showMessage("STAGE CLEAR — NEXT ECHO");
           setTimeout(() => loadStage(stageIndex + 1), 1400);
+        }
+
+        function showLevel2Complete() {
+          paused = true;
+          levelTimer = null;
+          startOverlay.classList.remove("hidden");
+          startOverlay.querySelector(".eyebrow").textContent = "LEVEL 2 COMPLETE";
+          startOverlay.querySelector("h2").textContent = "Double Echo mastered.";
+          startOverlay.querySelector("p:not(.eyebrow)").textContent =
+            "You combined moving platforms, disappearing platforms, rotating obstacles, double echoes, and the countdown. Level 3 is now unlocked.";
+          startButton.textContent = "ENTER LEVEL 3";
+          startButton.onclick = () => {
+            startOverlay.classList.add("hidden");
+            startButton.onclick = null;
+            paused = false;
+            loadStage(2);
+          };
         }
 
       } else {
