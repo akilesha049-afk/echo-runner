@@ -108,7 +108,7 @@
     },
     {
       name: "DOUBLE PULSE",
-      hint: "The final gate needs both the player and echo on switches at the exact same beat.",
+      hint: "Record two routes. Replay both echoes; each echo must hold its own switch on the beat.",
       start: { x: 45, y: 410 },
       finish: { x: 880, y: 390, w: 42, h: 70 },
       platforms: [
@@ -719,7 +719,7 @@
     ctx.fillText("FINISH", currentStage.finish.x + currentStage.finish.w / 2, currentStage.finish.y - 12);
 
     if (echo.active) drawBody(echo, true);
-    if (echo2.active) drawBody(echo2, true);
+    if (echo2.active) drawBody(echo2, true, true);
     drawBody(player, false);
     drawRecordingIndicator();
 
@@ -729,28 +729,28 @@
     ctx.fillText(currentStage.hint, 24, 24);
   }
 
-  function drawBody(body, isEcho) {
+  function drawBody(body, isEcho, isEcho2 = false) {
     ctx.save();
     ctx.globalAlpha = isEcho ? .68 : 1;
     if (isEcho) {
       const glow = 18 + 8 * Math.sin(musicTime * Math.PI * 4);
-      ctx.shadowColor = "#ff4d91";
+      ctx.shadowColor = isEcho2 ? "#ffe66d" : "#ff4d91";
       ctx.shadowBlur = glow;
-      ctx.strokeStyle = "rgba(255,77,145,.45)";
+      ctx.strokeStyle = isEcho2 ? "rgba(255,230,109,.45)" : "rgba(255,77,145,.45)";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(body.x + body.w / 2, body.y + body.h / 2, 28 + glow * .25, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = isEcho ? "#ff4d91" : "#31f7df";
+    ctx.fillStyle = isEcho2 ? "#ffe66d" : isEcho ? "#ff4d91" : "#31f7df";
     ctx.fillRect(body.x, body.y, body.w, body.h);
-    ctx.fillStyle = isEcho ? "#ffc0da" : "#071014";
+    ctx.fillStyle = isEcho2 ? "#fff4a8" : isEcho ? "#ffc0da" : "#071014";
     ctx.fillRect(body.x + (body.facing > 0 ? 18 : 5), body.y + 9, 5, 5);
-    ctx.fillStyle = isEcho ? "#ff4d91" : "#31f7df";
+    ctx.fillStyle = isEcho2 ? "#ffe66d" : isEcho ? "#ff4d91" : "#31f7df";
     ctx.fillRect(body.x + 4, body.y + body.h - 5, body.w - 8, 5);
     if (isEcho) {
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "rgba(255,192,218,.75)";
+      ctx.fillStyle = isEcho2 ? "rgba(255,244,168,.75)" : "rgba(255,192,218,.75)";
       ctx.fillRect(body.x - 8, body.y + body.h - 2, 5, 3);
       ctx.fillRect(body.x - 15, body.y + body.h - 1, 3, 2);
     }
